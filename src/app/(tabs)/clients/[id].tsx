@@ -1,0 +1,338 @@
+import { useState, useEffect } from 'react'
+import {
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  StyleSheet,
+  ActivityIndicator,
+} from 'react-native'
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
+import { database } from '@/db'
+import { formatCurrency } from '@/shared/utils'
+import { useTranslation } from '@/i18n'
+import type Client from '@/db/models/Client'
+
+export default function ClientDetailScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>()
+  const router = useRouter()
+  const { t } = useTranslation()
+  const [client, setClient] = useState<Client | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+
+  useEffect(() => {
+    if (!id) return
+
+    let isMounted = true
+
+    async function loadClient() {
+      try {
+        const record = await database.get<Client>('clients').find(id)
+        if (isMounted) setClient(record)
+      } catch (error) {
+        console.error('Failed to load client:', error)
+      } finally {
+        if (isMounted) setIsLoading(false)
+      }
+    }
+
+    loadClient()
+    return () => {
+      isMounted = false
+    }
+  }, [id])
+
+  const parseAddress = (addressJson: string | null): Record<string, string> | null => {
+    if (!addressJson) return null
+    try {
+      return JSON.parse(addressJson)
+    } catch {
+      return null
+    }
+  }
+
+  if (isLoading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <Stack.Screen options={{ title: t('clients.client') }} />
+        <ActivityIndicator size="large" color="#1e40af" />
+      </View>
+    )
+  }
+
+  if (!client) {
+    return (
+      <View style={styles.loadingContainer}>
+        <Stack.Screen options={{ title: t('clients.client') }} />
+        <Text style={styles.errorText}>{t('clients.clientNotFound')}</Text>
+      </View>
+    )
+  }
+
+  const address = parseAddress(client.addressJson)
+
+  const getTypeBadge = (type: string) => {
+    switch (type) {
+      case 'company':
+        return { label: t('clientTypes.company'), bg: '#dbeafe', color: '#1e40af' }
+      case 'individual':
+        return { label: t('clientTypes.individual'), bg: '#dcfce7', color: '#16a34a' }
+      case 'contact':
+        return { label: t('clientTypes.contact'), bg: '#fef3c7', color: '#b45309' }
+      default:
+        return { label: type, bg: '#f1f5f9', color: '#64748b' }
+    }
+  }
+
+  const badge = getTypeBadge(client.type)
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <Stack.Screen
+        options={{
+          title: client.name,
+          headerRight: () => (
+            <TouchableOpacity
+              onPress={() => router.push({ pathname: '/(tabs)/clients/edit', params: { id: client.id } })}
+              accessibilityRole="button"
+              accessibilityLabel={t('common.edit')}
+            >
+              <Text style={styles.editButton}>{t('common.edit')}</Text>
+            </TouchableOpacity>
+          ),
+        }}
+      />
+
+      {/* Client Header */}
+      <View style={styles.header}>
+        <View style={styles.avatarLarge}>
+          <Text style={styles.avatarLargeText}>
+            {client.name.charAt(0).toUpperCase()}
+          </Text>
+        </View>
+        <Text style={styles.clientName}>{client.name}</Text>
+        <View style={styles.headerBadges}>
+          <View style={[styles.typeBadge, { backgroundColor: badge.bg }]}>
+            <Text style={[styles.typeBadgeText, { color: badge.color }]}>
+              {badge.label}
+            </Text>
+          </View>
+          {!client.isSynced && (
+            <View style={styles.unsyncedBadge}>
+              <Text style={styles.unsyncedBadgeText}>{t('status.notSynced')}</Text>
+            </View>
+          )}
+        </View>
+      </View>
+
+      {/* Contact Information */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>{t('clients.contactInfo')}</Text>
+        <View style={styles.infoCard}>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>{t('clients.email')}</Text>
+            <Text style={styles.infoValue}>
+              {client.email || t('clients.notProvided')}
+            </Text>
+          </View>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>{t('clients.phone')}</Text>
+            <Text style={styles.infoValue}>
+              {client.phone || t('clients.notProvided')}
+            </Text>
+          </View>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>{t('clients.taxId')}</Text>
+            <Text style={styles.infoValue}>
+              {client.taxId || t('clients.notProvided')}
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      {/* Address */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>{t('clients.address')}</Text>
+        <View style={styles.infoCard}>
+          {address ? (
+            <>
+              {address.street && (
+                <View style={styles.infoRow}>
+                  <Text style={styles.infoLabel}>{t('clients.street')}</Text>
+                  <Text style={styles.infoValue}>{address.street}</Text>
+                </View>
+              )}
+              {address.city && (
+                <View style={styles.infoRow}>
+                  <Text style={styles.infoLabel}>{t('clients.city')}</Text>
+                  <Text style={styles.infoValue}>{address.city}</Text>
+                </View>
+              )}
+              {address.state && (
+                <View style={styles.infoRow}>
+                  <Text style={styles.infoLabel}>{t('clients.state')}</Text>
+                  <Text style={styles.infoValue}>{address.state}</Text>
+                </View>
+              )}
+            </>
+          ) : (
+            <Text style={styles.noDataText}>{t('clients.noAddress')}</Text>
+          )}
+        </View>
+      </View>
+
+      {/* Financial */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>{t('clients.financial')}</Text>
+        <View style={styles.infoCard}>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>{t('clients.balance')}</Text>
+            <Text
+              style={[
+                styles.balanceValue,
+                client.balance > 0 && styles.balancePositive,
+                client.balance < 0 && styles.balanceNegative,
+              ]}
+            >
+              {formatCurrency(client.balance)}
+            </Text>
+          </View>
+        </View>
+      </View>
+    </ScrollView>
+  )
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#f8fafc',
+  },
+  content: {
+    padding: 16,
+    paddingBottom: 40,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#f8fafc',
+  },
+  errorText: {
+    fontSize: 16,
+    color: '#64748b',
+    marginTop: 16,
+  },
+  editButton: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1e40af',
+  },
+  header: {
+    alignItems: 'center',
+    marginBottom: 28,
+  },
+  avatarLarge: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: '#1e40af',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  avatarLargeText: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  clientName: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  headerBadges: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  typeBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  typeBadgeText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  unsyncedBadge: {
+    backgroundColor: '#fef3c7',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  unsyncedBadgeText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#b45309',
+  },
+  section: {
+    marginBottom: 20,
+  },
+  sectionTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#64748b',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 8,
+  },
+  infoCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    padding: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  infoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+  },
+  infoLabel: {
+    fontSize: 14,
+    color: '#64748b',
+  },
+  infoValue: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#0f172a',
+    flex: 1,
+    textAlign: 'right',
+    marginLeft: 16,
+  },
+  balanceValue: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  balancePositive: {
+    color: '#16a34a',
+  },
+  balanceNegative: {
+    color: '#dc2626',
+  },
+  noDataText: {
+    fontSize: 14,
+    color: '#94a3b8',
+    fontStyle: 'italic',
+    paddingVertical: 4,
+  },
+})

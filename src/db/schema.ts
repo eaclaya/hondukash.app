@@ -1,0 +1,101 @@
+import { appSchema, tableSchema } from '@nozbe/watermelondb'
+
+export default appSchema({
+  version: 1,
+  tables: [
+    tableSchema({
+      name: 'products',
+      columns: [
+        { name: 'server_id', type: 'string' },
+        { name: 'sku', type: 'string', isOptional: true },
+        { name: 'name', type: 'string' },
+        { name: 'description', type: 'string', isOptional: true },
+        { name: 'barcode', type: 'string', isOptional: true },
+        { name: 'is_service', type: 'boolean' },
+        { name: 'base_price', type: 'number' },
+        { name: 'base_cost', type: 'number' },
+        { name: 'category_id', type: 'string', isOptional: true },
+        { name: 'tax_rate_id', type: 'string', isOptional: true },
+        { name: 'is_active', type: 'boolean' },
+      ],
+    }),
+    tableSchema({
+      name: 'product_stores',
+      columns: [
+        { name: 'product_id', type: 'string', isIndexed: true },
+        { name: 'store_id', type: 'string' },
+        { name: 'quantity', type: 'number' },
+        { name: 'reserved_quantity', type: 'number' },
+        { name: 'price', type: 'number', isOptional: true },
+        { name: 'cost', type: 'number', isOptional: true },
+        { name: 'location', type: 'string', isOptional: true },
+      ],
+    }),
+    tableSchema({
+      name: 'clients',
+      columns: [
+        { name: 'server_id', type: 'string', isOptional: true },
+        { name: 'name', type: 'string' },
+        { name: 'type', type: 'string' },
+        { name: 'tax_id', type: 'string', isOptional: true },
+        { name: 'email', type: 'string', isOptional: true },
+        { name: 'phone', type: 'string', isOptional: true },
+        { name: 'address_json', type: 'string', isOptional: true },
+        { name: 'balance', type: 'number' },
+        { name: 'is_synced', type: 'boolean' },
+      ],
+    }),
+    tableSchema({
+      name: 'invoices',
+      columns: [
+        { name: 'server_id', type: 'string', isOptional: true },
+        { name: 'local_draft_number', type: 'string' },
+        { name: 'invoice_number', type: 'string', isOptional: true },
+        { name: 'client_id', type: 'string', isIndexed: true },
+        { name: 'store_id', type: 'string' },
+        { name: 'status', type: 'string' },
+        { name: 'payment_type', type: 'string' },
+        { name: 'issue_date', type: 'string' },
+        { name: 'due_date', type: 'string', isOptional: true },
+        { name: 'subtotal', type: 'number' },
+        { name: 'tax_amount', type: 'number' },
+        { name: 'discount_amount', type: 'number' },
+        { name: 'total', type: 'number' },
+        { name: 'notes', type: 'string', isOptional: true },
+        { name: 'is_synced', type: 'boolean' },
+        { name: 'sync_error', type: 'string', isOptional: true },
+      ],
+    }),
+    tableSchema({
+      name: 'invoice_items',
+      columns: [
+        { name: 'invoice_id', type: 'string', isIndexed: true },
+        { name: 'product_server_id', type: 'string' },
+        { name: 'quantity', type: 'number' },
+        { name: 'unit_price', type: 'number' },
+        { name: 'discount_amount', type: 'number' },
+        { name: 'tax_amount', type: 'number' },
+        { name: 'total', type: 'number' },
+      ],
+    }),
+    tableSchema({
+      name: 'categories',
+      columns: [
+        { name: 'server_id', type: 'string' },
+        { name: 'name', type: 'string' },
+        { name: 'parent_id', type: 'string', isOptional: true },
+        { name: 'categorizable_type', type: 'string', isOptional: true },
+      ],
+    }),
+    tableSchema({
+      name: 'tax_rates',
+      columns: [
+        { name: 'server_id', type: 'string' },
+        { name: 'name', type: 'string' },
+        { name: 'tax_rate', type: 'number' },
+        { name: 'calculation_type', type: 'string' },
+        { name: 'is_default', type: 'boolean' },
+      ],
+    }),
+  ],
+})
