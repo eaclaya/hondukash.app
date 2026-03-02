@@ -81,9 +81,20 @@ async function fetchAllPages(
   let cursor: string | null = null
   let timestamp = 0
 
+  let pageCount = 0
+  const MAX_PAGES = 50
+
   do {
+    pageCount++
     const page = await fetchSyncPage(endpoint, storeId, since, cursor)
     timestamp = page.timestamp
+
+    if (__DEV__) {
+      const recordCount = Object.values(page.changes).reduce(
+        (sum, t) => sum + (t.created?.length || 0) + (t.updated?.length || 0), 0
+      )
+      console.log(`[sync:pull] ${endpoint} page ${pageCount}: ${recordCount} records, has_more=${page.pagination?.has_more}, cursor=${page.pagination?.next_cursor}, since=${since}`)
+    }
 
     // Merge this page's changes
     for (const [table, tableChanges] of Object.entries(page.changes)) {
@@ -96,6 +107,11 @@ async function fetchAllPages(
     }
 
     cursor = page.pagination?.has_more ? page.pagination.next_cursor : null
+
+    if (pageCount >= MAX_PAGES) {
+      console.warn(`[sync:pull] ${endpoint} hit max page limit (${MAX_PAGES}), stopping pagination`)
+      break
+    }
   } while (cursor)
 
   if (__DEV__) {

@@ -26,7 +26,7 @@ export async function fetchSyncPage(
   cursor: string | null,
 ): Promise<SyncEndpointResponse> {
   const params: Record<string, any> = { store_id: storeId }
-  if (since !== null) params.since = since
+  if (since !== null) params.last_pulled_at = since
   if (cursor) params.cursor = cursor
 
   const response = await apiClient.get<SyncEndpointResponse>(
