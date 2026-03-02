@@ -11,24 +11,26 @@ import { Stack, useRouter } from 'expo-router'
 import { database } from '@/db'
 import { formatCurrency, formatDate } from '@/shared/utils'
 import { useTranslation } from '@/i18n'
+import { useTheme, type Colors } from '@/theme'
 import type Invoice from '@/db/models/Invoice'
 
-function useStatusConfig() {
-  const { t } = useTranslation()
-  return useMemo(() => ({
-    draft: { label: t('status.draft'), bg: '#f1f5f9', color: '#64748b' },
-    sent: { label: t('status.sent'), bg: '#dbeafe', color: '#1e40af' },
-    partial: { label: t('status.partial'), bg: '#fef3c7', color: '#b45309' },
-    paid: { label: t('status.paid'), bg: '#dcfce7', color: '#16a34a' },
-    overdue: { label: t('status.overdue'), bg: '#fef2f2', color: '#dc2626' },
-    cancelled: { label: t('status.cancelled'), bg: '#f1f5f9', color: '#94a3b8' },
-  }), [t])
+function getStatusConfig(t: ReturnType<typeof useTranslation>['t'], c: Colors) {
+  return {
+    draft: { label: t('status.draft'), bg: c.badge, color: c.badgeText },
+    sent: { label: t('status.sent'), bg: c.badge, color: c.badgeText },
+    partial: { label: t('status.partial'), bg: c.badge, color: c.badgeText },
+    paid: { label: t('status.paid'), bg: c.badge, color: c.badgeText },
+    overdue: { label: t('status.overdue'), bg: c.badge, color: c.badgeText },
+    cancelled: { label: t('status.cancelled'), bg: c.badge, color: c.badgeText },
+  }
 }
 
 export default function InvoicesScreen() {
   const router = useRouter()
   const { t } = useTranslation()
-  const STATUS_CONFIG = useStatusConfig()
+  const { colors } = useTheme()
+  const styles = useMemo(() => createStyles(colors), [colors])
+  const STATUS_CONFIG = useMemo(() => getStatusConfig(t, colors), [t, colors])
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [clientNames, setClientNames] = useState<Record<string, string>>({})
   const [isLoading, setIsLoading] = useState(true)
@@ -129,7 +131,7 @@ export default function InvoicesScreen() {
 
       {isLoading ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#1e40af" />
+          <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : (
         <FlatList
@@ -156,10 +158,10 @@ export default function InvoicesScreen() {
   )
 }
 
-const styles = StyleSheet.create({
+const createStyles = (c: Colors) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: c.bgSecondary,
   },
   listContent: {
     padding: 16,
@@ -167,7 +169,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   card: {
-    backgroundColor: '#ffffff',
+    backgroundColor: c.card,
     borderRadius: 12,
     padding: 16,
     shadowColor: '#000',
@@ -192,14 +194,14 @@ const styles = StyleSheet.create({
   invoiceNumber: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#0f172a',
+    color: c.text,
     flex: 1,
   },
   unsyncedDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#f59e0b',
+    backgroundColor: c.statusInactive,
   },
   statusBadge: {
     paddingHorizontal: 10,
@@ -212,7 +214,7 @@ const styles = StyleSheet.create({
   },
   clientName: {
     fontSize: 14,
-    color: '#64748b',
+    color: c.textSecondary,
     marginBottom: 12,
   },
   cardBottom: {
@@ -221,16 +223,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
+    borderTopColor: c.borderLight,
   },
   date: {
     fontSize: 13,
-    color: '#94a3b8',
+    color: c.textMuted,
   },
   total: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#1e40af',
+    color: c.primary,
   },
   dueDateRow: {
     flexDirection: 'row',
@@ -239,11 +241,11 @@ const styles = StyleSheet.create({
   },
   dueDateLabel: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: c.textMuted,
   },
   dueDateValue: {
     fontSize: 12,
-    color: '#64748b',
+    color: c.textSecondary,
     fontWeight: '500',
   },
   loadingContainer: {
@@ -259,18 +261,18 @@ const styles = StyleSheet.create({
   emptyIcon: {
     fontSize: 48,
     fontWeight: '700',
-    color: '#cbd5e1',
+    color: c.textMuted,
     marginBottom: 16,
   },
   emptyTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#334155',
+    color: c.text,
     marginBottom: 8,
   },
   emptySubtitle: {
     fontSize: 14,
-    color: '#94a3b8',
+    color: c.textMuted,
     textAlign: 'center',
     lineHeight: 20,
   },
@@ -281,10 +283,10 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: '#1e40af',
+    backgroundColor: c.primary,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#1e40af',
+    shadowColor: c.primary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
@@ -293,7 +295,7 @@ const styles = StyleSheet.create({
   fabIcon: {
     fontSize: 28,
     fontWeight: '400',
-    color: '#ffffff',
+    color: c.primaryText,
     marginTop: -2,
   },
 })

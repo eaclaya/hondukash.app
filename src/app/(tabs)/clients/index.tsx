@@ -11,11 +11,14 @@ import {
 import { Stack, useRouter } from 'expo-router'
 import { database } from '@/db'
 import { useTranslation } from '@/i18n'
+import { useTheme, type Colors } from '@/theme'
 import type Client from '@/db/models/Client'
 
 export default function ClientsScreen() {
   const router = useRouter()
   const { t } = useTranslation()
+  const { colors } = useTheme()
+  const styles = useMemo(() => createStyles(colors), [colors])
   const [clients, setClients] = useState<Client[]>([])
   const [search, setSearch] = useState('')
   const [isLoading, setIsLoading] = useState(true)
@@ -49,13 +52,13 @@ export default function ClientsScreen() {
   const getTypeBadge = (type: string) => {
     switch (type) {
       case 'company':
-        return { label: t('clientTypes.company'), bg: '#dbeafe', color: '#1e40af' }
+        return { label: t('clientTypes.company'), bg: colors.badge, color: colors.badgeText }
       case 'individual':
-        return { label: t('clientTypes.individual'), bg: '#dcfce7', color: '#16a34a' }
+        return { label: t('clientTypes.individual'), bg: colors.badge, color: colors.badgeText }
       case 'contact':
-        return { label: t('clientTypes.contact'), bg: '#fef3c7', color: '#b45309' }
+        return { label: t('clientTypes.contact'), bg: colors.badge, color: colors.badgeText }
       default:
-        return { label: type, bg: '#f1f5f9', color: '#64748b' }
+        return { label: type, bg: colors.badge, color: colors.badgeText }
     }
   }
 
@@ -137,7 +140,7 @@ export default function ClientsScreen() {
         <TextInput
           style={styles.searchInput}
           placeholder={t('clients.searchPlaceholder')}
-          placeholderTextColor="#94a3b8"
+          placeholderTextColor={colors.placeholder}
           value={search}
           onChangeText={setSearch}
           autoCapitalize="none"
@@ -150,7 +153,7 @@ export default function ClientsScreen() {
       {/* Client List */}
       {isLoading ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#1e40af" />
+          <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : (
         <FlatList
@@ -177,26 +180,26 @@ export default function ClientsScreen() {
   )
 }
 
-const styles = StyleSheet.create({
+const createStyles = (c: Colors) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: c.bgSecondary,
   },
   searchContainer: {
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 12,
-    backgroundColor: '#ffffff',
+    backgroundColor: c.bg,
     borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
+    borderBottomColor: c.border,
   },
   searchInput: {
-    backgroundColor: '#f1f5f9',
+    backgroundColor: c.bgSecondary,
     borderRadius: 10,
     paddingHorizontal: 16,
     paddingVertical: 12,
     fontSize: 15,
-    color: '#0f172a',
+    color: c.text,
   },
   listContent: {
     padding: 16,
@@ -204,7 +207,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   card: {
-    backgroundColor: '#ffffff',
+    backgroundColor: c.card,
     borderRadius: 12,
     padding: 16,
     shadowColor: '#000',
@@ -221,7 +224,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#1e40af',
+    backgroundColor: c.primary,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
@@ -229,7 +232,7 @@ const styles = StyleSheet.create({
   avatarText: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#ffffff',
+    color: c.primaryText,
   },
   cardInfo: {
     flex: 1,
@@ -243,14 +246,14 @@ const styles = StyleSheet.create({
   clientName: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#0f172a',
+    color: c.text,
     flex: 1,
   },
   unsyncedDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#f59e0b',
+    backgroundColor: c.statusInactive,
   },
   typeBadge: {
     alignSelf: 'flex-start',
@@ -266,7 +269,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
+    borderTopColor: c.borderLight,
     gap: 6,
   },
   contactRow: {
@@ -276,11 +279,11 @@ const styles = StyleSheet.create({
   },
   contactLabel: {
     fontSize: 13,
-    color: '#94a3b8',
+    color: c.textMuted,
   },
   contactValue: {
     fontSize: 13,
-    color: '#334155',
+    color: c.text,
     fontWeight: '500',
     flex: 1,
     textAlign: 'right',
@@ -299,18 +302,18 @@ const styles = StyleSheet.create({
   emptyIcon: {
     fontSize: 48,
     fontWeight: '700',
-    color: '#cbd5e1',
+    color: c.textMuted,
     marginBottom: 16,
   },
   emptyTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#334155',
+    color: c.text,
     marginBottom: 8,
   },
   emptySubtitle: {
     fontSize: 14,
-    color: '#94a3b8',
+    color: c.textMuted,
     textAlign: 'center',
     lineHeight: 20,
   },
@@ -321,10 +324,10 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: '#1e40af',
+    backgroundColor: c.primary,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#1e40af',
+    shadowColor: c.primary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
@@ -333,7 +336,7 @@ const styles = StyleSheet.create({
   fabIcon: {
     fontSize: 28,
     fontWeight: '400',
-    color: '#ffffff',
+    color: c.primaryText,
     marginTop: -2,
   },
 })

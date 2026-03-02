@@ -1,24 +1,31 @@
 import 'react-native-get-random-values'
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Slot, useRouter, useSegments } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useAuthStore } from '@/stores/auth'
 import { useSyncStore } from '@/stores/sync'
 import { useLocaleStore } from '@/i18n'
+import { useTheme, useThemeStore } from '@/theme'
 import { View, ActivityIndicator, StyleSheet } from 'react-native'
+import Toast from '@/components/Toast'
+import type { Colors } from '@/theme'
 
 export default function RootLayout() {
   const { isAuthenticated, isLoading, loadPersistedAuth } = useAuthStore()
   const { loadLastSync } = useSyncStore()
   const { loadPersistedLocale } = useLocaleStore()
+  const { loadPersistedTheme } = useThemeStore()
+  const { colors, isDark } = useTheme()
   const segments = useSegments()
   const router = useRouter()
+  const styles = useMemo(() => createStyles(colors), [colors])
 
   // Load persisted state on mount
   useEffect(() => {
     loadPersistedAuth()
     loadLastSync()
     loadPersistedLocale()
+    loadPersistedTheme()
   }, [])
 
   // Redirect based on auth state
@@ -37,8 +44,8 @@ export default function RootLayout() {
   if (isLoading) {
     return (
       <View style={styles.loading}>
-        <ActivityIndicator size="large" color="#1e40af" />
-        <StatusBar style="dark" />
+        <ActivityIndicator size="large" color={colors.primary} />
+        <StatusBar style={isDark ? 'light' : 'dark'} />
       </View>
     )
   }
@@ -46,16 +53,18 @@ export default function RootLayout() {
   return (
     <>
       <Slot />
-      <StatusBar style="auto" />
+      <Toast />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
     </>
   )
 }
 
-const styles = StyleSheet.create({
-  loading: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-  },
-})
+const createStyles = (c: Colors) =>
+  StyleSheet.create({
+    loading: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: c.bg,
+    },
+  })

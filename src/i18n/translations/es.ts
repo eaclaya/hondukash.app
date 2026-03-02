@@ -15,6 +15,7 @@ const es = {
     offline: 'Sin conexión',
     remove: 'Eliminar',
     discard: 'Descartar',
+    savedOffline: 'Guardado en local, se sincronizará una vez tengas conexión a internet',
   },
 
   status: {
@@ -246,6 +247,10 @@ const es = {
     language: 'Idioma',
     spanish: 'Español',
     english: 'English',
+    theme: 'Tema',
+    system: 'Sistema',
+    light: 'Claro',
+    dark: 'Oscuro',
   },
 
   createInvoice: {

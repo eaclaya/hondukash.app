@@ -56,3 +56,6 @@ export {
 
 // Re-export permissions
 export { hasPermission, isFeatureEnabled } from './permissions'
+
+// Re-export search
+export { matchesKeywords } from './search'

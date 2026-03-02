@@ -17,9 +17,13 @@ import { database } from '@/db'
 import { Q } from '@nozbe/watermelondb'
 import { useInvoiceDraftStore } from '@/stores/invoice-draft'
 import { useAuthStore } from '@/stores/auth'
-import { formatCurrency, toISODate, calculateTaxAmount, calculateLineTotal } from '@/shared/utils'
+import { formatCurrency, toISODate, calculateTaxAmount, calculateLineTotal, matchesKeywords } from '@/shared/utils'
 import { resolveProductPrice } from '@/shared/utils/calculations'
 import { useTranslation } from '@/i18n'
+import { useNetworkStatus } from '@/hooks/useNetworkStatus'
+import { showToast } from '@/components/Toast'
+import { useTheme } from '@/theme'
+import type { Colors } from '@/theme'
 import type Client from '@/db/models/Client'
 import type Product from '@/db/models/Product'
 import type ProductStore from '@/db/models/ProductStore'
@@ -32,6 +36,8 @@ import type InvoiceItem from '@/db/models/InvoiceItem'
 
 function StepIndicator({ currentStep }: { currentStep: number }) {
   const { t } = useTranslation()
+  const { colors } = useTheme()
+  const stepStl = useMemo(() => createStepStyles(colors), [colors])
   const steps = [
     t('createInvoice.stepClient'),
     t('createInvoice.stepProducts'),
@@ -40,20 +46,20 @@ function StepIndicator({ currentStep }: { currentStep: number }) {
   ]
 
   return (
-    <View style={stepStyles.container}>
+    <View style={stepStl.container}>
       {steps.map((label, index) => (
-        <View key={label} style={stepStyles.stepWrapper}>
+        <View key={label} style={stepStl.stepWrapper}>
           <View
             style={[
-              stepStyles.dot,
-              index <= currentStep && stepStyles.dotActive,
-              index < currentStep && stepStyles.dotCompleted,
+              stepStl.dot,
+              index <= currentStep && stepStl.dotActive,
+              index < currentStep && stepStl.dotCompleted,
             ]}
           >
             <Text
               style={[
-                stepStyles.dotText,
-                index <= currentStep && stepStyles.dotTextActive,
+                stepStl.dotText,
+                index <= currentStep && stepStl.dotTextActive,
               ]}
             >
               {index < currentStep ? '\u2713' : String(index + 1)}
@@ -61,8 +67,8 @@ function StepIndicator({ currentStep }: { currentStep: number }) {
           </View>
           <Text
             style={[
-              stepStyles.label,
-              index <= currentStep && stepStyles.labelActive,
+              stepStl.label,
+              index <= currentStep && stepStl.labelActive,
             ]}
           >
             {label}
@@ -70,8 +76,8 @@ function StepIndicator({ currentStep }: { currentStep: number }) {
           {index < steps.length - 1 && (
             <View
               style={[
-                stepStyles.connector,
-                index < currentStep && stepStyles.connectorActive,
+                stepStl.connector,
+                index < currentStep && stepStl.connectorActive,
               ]}
             />
           )}
@@ -81,62 +87,63 @@ function StepIndicator({ currentStep }: { currentStep: number }) {
   )
 }
 
-const stepStyles = StyleSheet.create({
-  container: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 16,
-    paddingHorizontal: 20,
-    backgroundColor: '#ffffff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
-  },
-  stepWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  dot: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#e2e8f0',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  dotActive: {
-    backgroundColor: '#1e40af',
-  },
-  dotCompleted: {
-    backgroundColor: '#16a34a',
-  },
-  dotText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#94a3b8',
-  },
-  dotTextActive: {
-    color: '#ffffff',
-  },
-  label: {
-    fontSize: 11,
-    color: '#94a3b8',
-    marginLeft: 4,
-    fontWeight: '500',
-  },
-  labelActive: {
-    color: '#0f172a',
-  },
-  connector: {
-    width: 16,
-    height: 2,
-    backgroundColor: '#e2e8f0',
-    marginHorizontal: 4,
-  },
-  connectorActive: {
-    backgroundColor: '#16a34a',
-  },
-})
+const createStepStyles = (c: Colors) =>
+  StyleSheet.create({
+    container: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: 16,
+      paddingHorizontal: 20,
+      backgroundColor: c.card,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+    },
+    stepWrapper: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    dot: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: c.border,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    dotActive: {
+      backgroundColor: c.primary,
+    },
+    dotCompleted: {
+      backgroundColor: c.statusActive,
+    },
+    dotText: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: c.textMuted,
+    },
+    dotTextActive: {
+      color: c.primaryText,
+    },
+    label: {
+      fontSize: 11,
+      color: c.textMuted,
+      marginLeft: 4,
+      fontWeight: '500',
+    },
+    labelActive: {
+      color: c.text,
+    },
+    connector: {
+      width: 16,
+      height: 2,
+      backgroundColor: c.border,
+      marginHorizontal: 4,
+    },
+    connectorActive: {
+      backgroundColor: c.statusActive,
+    },
+  })
 
 // ---------- Step 0: Select Client ----------
 
@@ -144,6 +151,8 @@ function SelectClientStep() {
   const draft = useInvoiceDraftStore()
   const router = useRouter()
   const { t } = useTranslation()
+  const { colors } = useTheme()
+  const s = useMemo(() => createStyles(colors), [colors])
   const [clients, setClients] = useState<Client[]>([])
   const [search, setSearch] = useState('')
 
@@ -173,23 +182,23 @@ function SelectClientStep() {
   }
 
   return (
-    <View style={styles.stepContainer}>
-      <View style={styles.stepHeader}>
-        <Text style={styles.stepTitle}>{t('createInvoice.selectClient')}</Text>
+    <View style={s.stepContainer}>
+      <View style={s.stepHeader}>
+        <Text style={s.stepTitle}>{t('createInvoice.selectClient')}</Text>
         <TouchableOpacity
-          style={styles.quickCreateButton}
+          style={s.quickCreateButton}
           onPress={() => router.push('/(tabs)/clients/create')}
           accessibilityRole="button"
           accessibilityLabel={t('createInvoice.newClientQuick')}
         >
-          <Text style={styles.quickCreateText}>{t('createInvoice.newClientQuick')}</Text>
+          <Text style={s.quickCreateText}>{t('createInvoice.newClientQuick')}</Text>
         </TouchableOpacity>
       </View>
 
       <TextInput
-        style={styles.searchInput}
+        style={s.searchInput}
         placeholder={t('createInvoice.searchClients')}
-        placeholderTextColor="#94a3b8"
+        placeholderTextColor={colors.placeholder}
         value={search}
         onChangeText={setSearch}
         autoCapitalize="none"
@@ -198,8 +207,8 @@ function SelectClientStep() {
       />
 
       {draft.clientId && (
-        <View style={styles.selectedBanner}>
-          <Text style={styles.selectedBannerText}>
+        <View style={s.selectedBanner}>
+          <Text style={s.selectedBannerText}>
             {t('createInvoice.selected', { name: draft.clientName ?? '' })}
           </Text>
         </View>
@@ -209,42 +218,42 @@ function SelectClientStep() {
         data={filtered}
         keyExtractor={(item) => item.id}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.clientList}
+        contentContainerStyle={s.clientList}
         renderItem={({ item }) => (
           <TouchableOpacity
             style={[
-              styles.clientCard,
-              draft.clientId === item.id && styles.clientCardSelected,
+              s.clientCard,
+              draft.clientId === item.id && s.clientCardSelected,
             ]}
             onPress={() => handleSelect(item)}
             activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel={`${t('createInvoice.selectClient')} ${item.name}`}
           >
-            <View style={styles.clientAvatar}>
-              <Text style={styles.clientAvatarText}>
+            <View style={s.clientAvatar}>
+              <Text style={s.clientAvatarText}>
                 {item.name.charAt(0).toUpperCase()}
               </Text>
             </View>
-            <View style={styles.clientInfo}>
-              <Text style={styles.clientCardName}>{item.name}</Text>
+            <View style={s.clientInfo}>
+              <Text style={s.clientCardName}>{item.name}</Text>
               {item.phone && (
-                <Text style={styles.clientCardDetail}>{item.phone}</Text>
+                <Text style={s.clientCardDetail}>{item.phone}</Text>
               )}
               {item.email && (
-                <Text style={styles.clientCardDetail} numberOfLines={1}>
+                <Text style={s.clientCardDetail} numberOfLines={1}>
                   {item.email}
                 </Text>
               )}
             </View>
             {draft.clientId === item.id && (
-              <Text style={styles.checkmark}>{'\u2713'}</Text>
+              <Text style={s.checkmark}>{'\u2713'}</Text>
             )}
           </TouchableOpacity>
         )}
         ListEmptyComponent={
-          <View style={styles.emptySmall}>
-            <Text style={styles.emptySmallText}>{t('createInvoice.noClientsFound')}</Text>
+          <View style={s.emptySmall}>
+            <Text style={s.emptySmallText}>{t('createInvoice.noClientsFound')}</Text>
           </View>
         }
       />
@@ -258,6 +267,8 @@ function AddProductsStep() {
   const draft = useInvoiceDraftStore()
   const { store } = useAuthStore()
   const { t } = useTranslation()
+  const { colors } = useTheme()
+  const s = useMemo(() => createStyles(colors), [colors])
   const [products, setProducts] = useState<Product[]>([])
   const [productStores, setProductStores] = useState<ProductStore[]>([])
   const [taxRates, setTaxRates] = useState<TaxRate[]>([])
@@ -352,11 +363,8 @@ function AddProductsStep() {
 
   const filtered = useMemo(() => {
     if (!search.trim()) return products
-    const q = search.toLowerCase()
-    return products.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        (p.sku && p.sku.toLowerCase().includes(q))
+    return products.filter((p) =>
+      matchesKeywords(search, p.name, p.sku, p.barcode, p.description)
     )
   }, [products, search])
 
@@ -416,13 +424,13 @@ function AddProductsStep() {
   }
 
   return (
-    <View style={styles.stepContainer}>
-      <Text style={styles.stepTitle}>{t('createInvoice.addProducts')}</Text>
+    <View style={s.stepContainer}>
+      <Text style={s.stepTitle}>{t('createInvoice.addProducts')}</Text>
 
       {/* Current items summary */}
       {draft.items.length > 0 && (
-        <View style={styles.itemsSummary}>
-          <Text style={styles.itemsSummaryText}>
+        <View style={s.itemsSummary}>
+          <Text style={s.itemsSummaryText}>
             {t('createInvoice.itemsAdded', { count: draft.items.length })}
             {' \u2022 '}
             {formatCurrency(draft.total)}
@@ -431,9 +439,9 @@ function AddProductsStep() {
       )}
 
       <TextInput
-        style={styles.searchInput}
+        style={s.searchInput}
         placeholder={t('createInvoice.searchProducts')}
-        placeholderTextColor="#94a3b8"
+        placeholderTextColor={colors.placeholder}
         value={search}
         onChangeText={setSearch}
         autoCapitalize="none"
@@ -445,7 +453,7 @@ function AddProductsStep() {
         data={filtered}
         keyExtractor={(item) => item.id}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.productList}
+        contentContainerStyle={s.productList}
         renderItem={({ item }) => {
           const ps = getProductStoreInfo(item.id)
           const { price: displayPrice } = getResolvedPrice(item)
@@ -453,28 +461,28 @@ function AddProductsStep() {
 
           return (
             <TouchableOpacity
-              style={[styles.productCard, added && styles.productCardAdded]}
+              style={[s.productCard, added && s.productCardAdded]}
               onPress={() => handleTapProduct(item)}
               activeOpacity={0.7}
               accessibilityRole="button"
               accessibilityLabel={`${t('createInvoice.addProducts')} ${item.name}`}
             >
-              <View style={styles.productCardInfo}>
-                <Text style={styles.productCardName} numberOfLines={1}>
+              <View style={s.productCardInfo}>
+                <Text style={s.productCardName} numberOfLines={1}>
                   {item.name}
                 </Text>
                 {item.sku && (
-                  <Text style={styles.productCardSku}>{item.sku}</Text>
+                  <Text style={s.productCardSku}>{item.sku}</Text>
                 )}
-                <View style={styles.productCardMeta}>
-                  <Text style={styles.productCardPrice}>
+                <View style={s.productCardMeta}>
+                  <Text style={s.productCardPrice}>
                     {formatCurrency(displayPrice)}
                   </Text>
                   {ps && !item.isService && (
                     <Text
                       style={[
-                        styles.productCardStock,
-                        ps.quantity <= 0 && styles.outOfStockText,
+                        s.productCardStock,
+                        ps.quantity <= 0 && s.outOfStockText,
                       ]}
                     >
                       {t('createInvoice.stockLabel', { count: ps.quantity })}
@@ -483,16 +491,16 @@ function AddProductsStep() {
                 </View>
               </View>
               {added && (
-                <View style={styles.addedBadge}>
-                  <Text style={styles.addedBadgeText}>{t('createInvoice.added')}</Text>
+                <View style={s.addedBadge}>
+                  <Text style={s.addedBadgeText}>{t('createInvoice.added')}</Text>
                 </View>
               )}
             </TouchableOpacity>
           )
         }}
         ListEmptyComponent={
-          <View style={styles.emptySmall}>
-            <Text style={styles.emptySmallText}>{t('createInvoice.noProductsFound')}</Text>
+          <View style={s.emptySmall}>
+            <Text style={s.emptySmallText}>{t('createInvoice.noProductsFound')}</Text>
           </View>
         }
       />
@@ -504,24 +512,24 @@ function AddProductsStep() {
         animationType="fade"
         onRequestClose={() => setQtyModalVisible(false)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>
+        <View style={s.modalOverlay}>
+          <View style={s.modalContent}>
+            <Text style={s.modalTitle}>
               {selectedProduct?.name}
             </Text>
             {selectedPS && !selectedProduct?.isService && (
-              <Text style={styles.modalSubtitle}>
+              <Text style={s.modalSubtitle}>
                 {t('createInvoice.available', { count: selectedPS.quantity })}
               </Text>
             )}
-            <Text style={styles.modalPrice}>
+            <Text style={s.modalPrice}>
               {t('createInvoice.price', { amount: formatCurrency(selectedProduct ? getResolvedPrice(selectedProduct).price : 0) })}
             </Text>
 
-            <Text style={styles.modalLabel}>{t('createInvoice.quantity')}</Text>
-            <View style={styles.qtyRow}>
+            <Text style={s.modalLabel}>{t('createInvoice.quantity')}</Text>
+            <View style={s.qtyRow}>
               <TouchableOpacity
-                style={styles.qtyButton}
+                style={s.qtyButton}
                 onPress={() => {
                   const v = Math.max(1, parseInt(quantity, 10) - 1)
                   setQuantity(String(isNaN(v) ? 1 : v))
@@ -529,10 +537,10 @@ function AddProductsStep() {
                 accessibilityRole="button"
                 accessibilityLabel="-"
               >
-                <Text style={styles.qtyButtonText}>-</Text>
+                <Text style={s.qtyButtonText}>-</Text>
               </TouchableOpacity>
               <TextInput
-                style={styles.qtyInput}
+                style={s.qtyInput}
                 value={quantity}
                 onChangeText={setQuantity}
                 keyboardType="number-pad"
@@ -540,7 +548,7 @@ function AddProductsStep() {
                 accessibilityLabel={t('createInvoice.quantity')}
               />
               <TouchableOpacity
-                style={styles.qtyButton}
+                style={s.qtyButton}
                 onPress={() => {
                   const v = parseInt(quantity, 10) + 1
                   setQuantity(String(isNaN(v) ? 1 : v))
@@ -548,24 +556,24 @@ function AddProductsStep() {
                 accessibilityRole="button"
                 accessibilityLabel="+"
               >
-                <Text style={styles.qtyButtonText}>+</Text>
+                <Text style={s.qtyButtonText}>+</Text>
               </TouchableOpacity>
             </View>
 
-            <View style={styles.modalActions}>
+            <View style={s.modalActions}>
               <TouchableOpacity
-                style={styles.modalCancelButton}
+                style={s.modalCancelButton}
                 onPress={() => setQtyModalVisible(false)}
                 accessibilityRole="button"
               >
-                <Text style={styles.modalCancelText}>{t('common.cancel')}</Text>
+                <Text style={s.modalCancelText}>{t('common.cancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={styles.modalAddButton}
+                style={s.modalAddButton}
                 onPress={handleAddItem}
                 accessibilityRole="button"
               >
-                <Text style={styles.modalAddText}>{t('createInvoice.addToInvoice')}</Text>
+                <Text style={s.modalAddText}>{t('createInvoice.addToInvoice')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -580,6 +588,8 @@ function AddProductsStep() {
 function ReviewStep() {
   const draft = useInvoiceDraftStore()
   const { t } = useTranslation()
+  const { colors } = useTheme()
+  const s = useMemo(() => createStyles(colors), [colors])
   const [dueDateInput, setDueDateInput] = useState(draft.dueDate || '')
 
   const handleRemoveItem = (index: number) => {
@@ -595,34 +605,34 @@ function ReviewStep() {
 
   return (
     <ScrollView
-      style={styles.stepContainer}
-      contentContainerStyle={styles.reviewContent}
+      style={s.stepContainer}
+      contentContainerStyle={s.reviewContent}
       keyboardShouldPersistTaps="handled"
     >
-      <Text style={styles.stepTitle}>{t('createInvoice.reviewInvoice')}</Text>
+      <Text style={s.stepTitle}>{t('createInvoice.reviewInvoice')}</Text>
 
       {/* Client */}
-      <View style={styles.reviewSection}>
-        <Text style={styles.reviewLabel}>{t('invoices.client')}</Text>
-        <Text style={styles.reviewValue}>{draft.clientName}</Text>
+      <View style={s.reviewSection}>
+        <Text style={s.reviewLabel}>{t('invoices.client')}</Text>
+        <Text style={s.reviewValue}>{draft.clientName}</Text>
       </View>
 
       {/* Items */}
-      <View style={styles.reviewSection}>
-        <Text style={styles.reviewLabel}>
+      <View style={s.reviewSection}>
+        <Text style={s.reviewLabel}>
           {t('invoices.items', { count: draft.items.length })}
         </Text>
         {draft.items.map((item, index) => (
-          <View key={index} style={styles.reviewItem}>
-            <View style={styles.reviewItemInfo}>
-              <Text style={styles.reviewItemName}>{item.productName}</Text>
-              <Text style={styles.reviewItemDetail}>
+          <View key={index} style={s.reviewItem}>
+            <View style={s.reviewItemInfo}>
+              <Text style={s.reviewItemName}>{item.productName}</Text>
+              <Text style={s.reviewItemDetail}>
                 {item.quantity} x {formatCurrency(item.unitPrice)}
                 {item.taxRate > 0 ? ` + ${item.taxRate}% ${t('invoices.tax').toLowerCase()}` : ''}
               </Text>
             </View>
-            <View style={styles.reviewItemRight}>
-              <Text style={styles.reviewItemTotal}>
+            <View style={s.reviewItemRight}>
+              <Text style={s.reviewItemTotal}>
                 {formatCurrency(item.total)}
               </Text>
               <TouchableOpacity
@@ -630,7 +640,7 @@ function ReviewStep() {
                 accessibilityRole="button"
                 accessibilityLabel={`${t('common.remove')} ${item.productName}`}
               >
-                <Text style={styles.removeText}>{t('common.remove')}</Text>
+                <Text style={s.removeText}>{t('common.remove')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -638,13 +648,13 @@ function ReviewStep() {
       </View>
 
       {/* Payment Type */}
-      <View style={styles.reviewSection}>
-        <Text style={styles.reviewLabel}>{t('createInvoice.paymentType')}</Text>
-        <View style={styles.paymentToggle}>
+      <View style={s.reviewSection}>
+        <Text style={s.reviewLabel}>{t('createInvoice.paymentType')}</Text>
+        <View style={s.paymentToggle}>
           <TouchableOpacity
             style={[
-              styles.paymentOption,
-              draft.paymentType === 'cash' && styles.paymentOptionActive,
+              s.paymentOption,
+              draft.paymentType === 'cash' && s.paymentOptionActive,
             ]}
             onPress={() => draft.setPaymentType('cash')}
             accessibilityRole="radio"
@@ -652,8 +662,8 @@ function ReviewStep() {
           >
             <Text
               style={[
-                styles.paymentOptionText,
-                draft.paymentType === 'cash' && styles.paymentOptionTextActive,
+                s.paymentOptionText,
+                draft.paymentType === 'cash' && s.paymentOptionTextActive,
               ]}
             >
               {t('invoices.cash')}
@@ -661,8 +671,8 @@ function ReviewStep() {
           </TouchableOpacity>
           <TouchableOpacity
             style={[
-              styles.paymentOption,
-              draft.paymentType === 'credit' && styles.paymentOptionActive,
+              s.paymentOption,
+              draft.paymentType === 'credit' && s.paymentOptionActive,
             ]}
             onPress={() => draft.setPaymentType('credit')}
             accessibilityRole="radio"
@@ -670,8 +680,8 @@ function ReviewStep() {
           >
             <Text
               style={[
-                styles.paymentOptionText,
-                draft.paymentType === 'credit' && styles.paymentOptionTextActive,
+                s.paymentOptionText,
+                draft.paymentType === 'credit' && s.paymentOptionTextActive,
               ]}
             >
               {t('invoices.credit')}
@@ -682,12 +692,12 @@ function ReviewStep() {
 
       {/* Due Date (credit only) */}
       {draft.paymentType === 'credit' && (
-        <View style={styles.reviewSection}>
-          <Text style={styles.reviewLabel}>{t('createInvoice.dueDateLabel')}</Text>
+        <View style={s.reviewSection}>
+          <Text style={s.reviewLabel}>{t('createInvoice.dueDateLabel')}</Text>
           <TextInput
-            style={styles.input}
+            style={s.input}
             placeholder="YYYY-MM-DD"
-            placeholderTextColor="#94a3b8"
+            placeholderTextColor={colors.placeholder}
             value={dueDateInput}
             onChangeText={(text) => {
               setDueDateInput(text)
@@ -698,17 +708,17 @@ function ReviewStep() {
             keyboardType="numbers-and-punctuation"
             accessibilityLabel={t('createInvoice.dueDateLabel')}
           />
-          <Text style={styles.helperText}>{t('createInvoice.dueDateFormat')}</Text>
+          <Text style={s.helperText}>{t('createInvoice.dueDateFormat')}</Text>
         </View>
       )}
 
       {/* Notes */}
-      <View style={styles.reviewSection}>
-        <Text style={styles.reviewLabel}>{t('createInvoice.notesOptional')}</Text>
+      <View style={s.reviewSection}>
+        <Text style={s.reviewLabel}>{t('createInvoice.notesOptional')}</Text>
         <TextInput
-          style={[styles.input, styles.textArea]}
+          style={[s.input, s.textArea]}
           placeholder={t('createInvoice.notesPlaceholder')}
-          placeholderTextColor="#94a3b8"
+          placeholderTextColor={colors.placeholder}
           value={draft.notes || ''}
           onChangeText={(text) => draft.setNotes(text || null)}
           multiline
@@ -719,30 +729,30 @@ function ReviewStep() {
       </View>
 
       {/* Totals */}
-      <View style={styles.totalsCard}>
-        <View style={styles.totalLine}>
-          <Text style={styles.totalLineLabel}>{t('invoices.subtotal')}</Text>
-          <Text style={styles.totalLineValue}>
+      <View style={s.totalsCard}>
+        <View style={s.totalLine}>
+          <Text style={s.totalLineLabel}>{t('invoices.subtotal')}</Text>
+          <Text style={s.totalLineValue}>
             {formatCurrency(draft.subtotal)}
           </Text>
         </View>
         {draft.discountAmount > 0 && (
-          <View style={styles.totalLine}>
-            <Text style={styles.totalLineLabel}>{t('invoices.discount')}</Text>
-            <Text style={[styles.totalLineValue, styles.discountValue]}>
+          <View style={s.totalLine}>
+            <Text style={s.totalLineLabel}>{t('invoices.discount')}</Text>
+            <Text style={[s.totalLineValue, s.discountValue]}>
               -{formatCurrency(draft.discountAmount)}
             </Text>
           </View>
         )}
-        <View style={styles.totalLine}>
-          <Text style={styles.totalLineLabel}>{t('invoices.tax')}</Text>
-          <Text style={styles.totalLineValue}>
+        <View style={s.totalLine}>
+          <Text style={s.totalLineLabel}>{t('invoices.tax')}</Text>
+          <Text style={s.totalLineValue}>
             {formatCurrency(draft.taxAmount)}
           </Text>
         </View>
-        <View style={[styles.totalLine, styles.grandTotalLine]}>
-          <Text style={styles.grandTotalLabel}>{t('invoices.total')}</Text>
-          <Text style={styles.grandTotalValue}>
+        <View style={[s.totalLine, s.grandTotalLine]}>
+          <Text style={s.grandTotalLabel}>{t('invoices.total')}</Text>
+          <Text style={s.grandTotalValue}>
             {formatCurrency(draft.total)}
           </Text>
         </View>
@@ -756,64 +766,66 @@ function ReviewStep() {
 function ConfirmStep({ onSave, isSaving }: { onSave: () => void; isSaving: boolean }) {
   const draft = useInvoiceDraftStore()
   const { t } = useTranslation()
+  const { colors } = useTheme()
+  const s = useMemo(() => createStyles(colors), [colors])
 
   return (
     <ScrollView
-      style={styles.stepContainer}
-      contentContainerStyle={styles.confirmContent}
+      style={s.stepContainer}
+      contentContainerStyle={s.confirmContent}
     >
-      <Text style={styles.stepTitle}>{t('createInvoice.confirmInvoice')}</Text>
+      <Text style={s.stepTitle}>{t('createInvoice.confirmInvoice')}</Text>
 
-      <View style={styles.confirmCard}>
-        <Text style={styles.confirmDraftNumber}>{t('invoices.draft')}</Text>
+      <View style={s.confirmCard}>
+        <Text style={s.confirmDraftNumber}>{t('invoices.draft')}</Text>
 
-        <View style={styles.confirmRow}>
-          <Text style={styles.confirmLabel}>{t('invoices.client')}</Text>
-          <Text style={styles.confirmValue}>{draft.clientName}</Text>
+        <View style={s.confirmRow}>
+          <Text style={s.confirmLabel}>{t('invoices.client')}</Text>
+          <Text style={s.confirmValue}>{draft.clientName}</Text>
         </View>
 
-        <View style={styles.confirmRow}>
-          <Text style={styles.confirmLabel}>{t('invoices.items', { count: draft.items.length })}</Text>
-          <Text style={styles.confirmValue}>{draft.items.length}</Text>
+        <View style={s.confirmRow}>
+          <Text style={s.confirmLabel}>{t('invoices.items', { count: draft.items.length })}</Text>
+          <Text style={s.confirmValue}>{draft.items.length}</Text>
         </View>
 
-        <View style={styles.confirmRow}>
-          <Text style={styles.confirmLabel}>{t('createInvoice.payment')}</Text>
-          <Text style={styles.confirmValue}>
+        <View style={s.confirmRow}>
+          <Text style={s.confirmLabel}>{t('createInvoice.payment')}</Text>
+          <Text style={s.confirmValue}>
             {draft.paymentType === 'cash' ? t('invoices.cash') : t('invoices.credit')}
           </Text>
         </View>
 
         {draft.paymentType === 'credit' && draft.dueDate && (
-          <View style={styles.confirmRow}>
-            <Text style={styles.confirmLabel}>{t('createInvoice.dueDateLabel')}</Text>
-            <Text style={styles.confirmValue}>{draft.dueDate}</Text>
+          <View style={s.confirmRow}>
+            <Text style={s.confirmLabel}>{t('createInvoice.dueDateLabel')}</Text>
+            <Text style={s.confirmValue}>{draft.dueDate}</Text>
           </View>
         )}
 
-        <View style={[styles.confirmRow, styles.confirmTotalRow]}>
-          <Text style={styles.confirmTotalLabel}>{t('invoices.total')}</Text>
-          <Text style={styles.confirmTotalValue}>
+        <View style={[s.confirmRow, s.confirmTotalRow]}>
+          <Text style={s.confirmTotalLabel}>{t('invoices.total')}</Text>
+          <Text style={s.confirmTotalValue}>
             {formatCurrency(draft.total)}
           </Text>
         </View>
       </View>
 
-      <View style={styles.confirmNote}>
-        <Text style={styles.confirmNoteText}>
+      <View style={s.confirmNote}>
+        <Text style={s.confirmNoteText}>
           {t('createInvoice.draftSaveNote')}
         </Text>
       </View>
 
       <TouchableOpacity
-        style={[styles.saveButton, isSaving && styles.saveButtonDisabled]}
+        style={[s.saveButton, isSaving && s.saveButtonDisabled]}
         onPress={onSave}
         disabled={isSaving}
         activeOpacity={0.8}
         accessibilityRole="button"
         accessibilityLabel={t('createInvoice.saveDraft')}
       >
-        <Text style={styles.saveButtonText}>
+        <Text style={s.saveButtonText}>
           {isSaving ? t('common.saving') : t('createInvoice.saveDraft')}
         </Text>
       </TouchableOpacity>
@@ -828,6 +840,9 @@ export default function CreateInvoiceScreen() {
   const draft = useInvoiceDraftStore()
   const authStore = useAuthStore()
   const { t } = useTranslation()
+  const { isConnected } = useNetworkStatus()
+  const { colors } = useTheme()
+  const styles = useMemo(() => createStyles(colors), [colors])
   const [isSaving, setIsSaving] = useState(false)
 
   // Reset draft when mounting fresh
@@ -880,6 +895,9 @@ export default function CreateInvoiceScreen() {
       })
 
       draft.reset()
+      if (!isConnected) {
+        showToast(t('common.savedOffline'), 'info')
+      }
       router.replace('/(tabs)/invoices')
     } catch (error) {
       console.error('Failed to save invoice:', error)
@@ -1000,566 +1018,567 @@ export default function CreateInvoiceScreen() {
 
 // ---------- Styles ----------
 
-const styles = StyleSheet.create({
-  flex: {
-    flex: 1,
-    backgroundColor: '#f8fafc',
-  },
-  cancelButton: {
-    fontSize: 16,
-    color: '#dc2626',
-    fontWeight: '500',
-    paddingLeft: 4,
-  },
-  stepContainer: {
-    flex: 1,
-    paddingHorizontal: 16,
-    paddingTop: 16,
-  },
-  stepHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  stepTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#0f172a',
-    marginBottom: 12,
-  },
-  quickCreateButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    backgroundColor: '#eff6ff',
-    borderRadius: 8,
-  },
-  quickCreateText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#1e40af',
-  },
-  searchInput: {
-    backgroundColor: '#ffffff',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: '#0f172a',
-    marginBottom: 12,
-  },
-  selectedBanner: {
-    backgroundColor: '#dcfce7',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    marginBottom: 12,
-  },
-  selectedBannerText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#16a34a',
-  },
-  clientList: {
-    gap: 8,
-    paddingBottom: 16,
-  },
-  clientCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderRadius: 10,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  clientCardSelected: {
-    borderColor: '#1e40af',
-    backgroundColor: '#eff6ff',
-  },
-  clientAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#1e40af',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-  },
-  clientAvatarText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#ffffff',
-  },
-  clientInfo: {
-    flex: 1,
-  },
-  clientCardName: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#0f172a',
-    marginBottom: 2,
-  },
-  clientCardDetail: {
-    fontSize: 13,
-    color: '#64748b',
-  },
-  checkmark: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#1e40af',
-    marginLeft: 8,
-  },
-  itemsSummary: {
-    backgroundColor: '#eff6ff',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 8,
-    marginBottom: 12,
-  },
-  itemsSummaryText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#1e40af',
-    textAlign: 'center',
-  },
-  productList: {
-    gap: 8,
-    paddingBottom: 16,
-  },
-  productCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderRadius: 10,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  productCardAdded: {
-    borderColor: '#16a34a',
-    backgroundColor: '#f0fdf4',
-  },
-  productCardInfo: {
-    flex: 1,
-  },
-  productCardName: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#0f172a',
-    marginBottom: 2,
-  },
-  productCardSku: {
-    fontSize: 12,
-    color: '#94a3b8',
-    marginBottom: 4,
-  },
-  productCardMeta: {
-    flexDirection: 'row',
-    gap: 12,
-    alignItems: 'center',
-  },
-  productCardPrice: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#1e40af',
-  },
-  productCardStock: {
-    fontSize: 12,
-    color: '#64748b',
-  },
-  outOfStockText: {
-    color: '#dc2626',
-  },
-  addedBadge: {
-    backgroundColor: '#dcfce7',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    marginLeft: 8,
-  },
-  addedBadgeText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#16a34a',
-  },
-  emptySmall: {
-    alignItems: 'center',
-    paddingVertical: 40,
-  },
-  emptySmallText: {
-    fontSize: 14,
-    color: '#94a3b8',
-  },
+const createStyles = (c: Colors) =>
+  StyleSheet.create({
+    flex: {
+      flex: 1,
+      backgroundColor: c.bgSecondary,
+    },
+    cancelButton: {
+      fontSize: 16,
+      color: c.danger,
+      fontWeight: '500',
+      paddingLeft: 4,
+    },
+    stepContainer: {
+      flex: 1,
+      paddingHorizontal: 16,
+      paddingTop: 16,
+    },
+    stepHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 12,
+    },
+    stepTitle: {
+      fontSize: 20,
+      fontWeight: '700',
+      color: c.text,
+      marginBottom: 12,
+    },
+    quickCreateButton: {
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      backgroundColor: c.badge,
+      borderRadius: 8,
+    },
+    quickCreateText: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: c.primary,
+    },
+    searchInput: {
+      backgroundColor: c.bg,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: c.border,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      fontSize: 15,
+      color: c.text,
+      marginBottom: 12,
+    },
+    selectedBanner: {
+      backgroundColor: c.badge,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 8,
+      marginBottom: 12,
+    },
+    selectedBannerText: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: c.statusActive,
+    },
+    clientList: {
+      gap: 8,
+      paddingBottom: 16,
+    },
+    clientCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: c.card,
+      borderRadius: 10,
+      padding: 14,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    clientCardSelected: {
+      borderColor: c.primary,
+      backgroundColor: c.badge,
+    },
+    clientAvatar: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: c.primary,
+      justifyContent: 'center',
+      alignItems: 'center',
+      marginRight: 12,
+    },
+    clientAvatarText: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: c.primaryText,
+    },
+    clientInfo: {
+      flex: 1,
+    },
+    clientCardName: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: c.text,
+      marginBottom: 2,
+    },
+    clientCardDetail: {
+      fontSize: 13,
+      color: c.textSecondary,
+    },
+    checkmark: {
+      fontSize: 20,
+      fontWeight: '700',
+      color: c.primary,
+      marginLeft: 8,
+    },
+    itemsSummary: {
+      backgroundColor: c.badge,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: 8,
+      marginBottom: 12,
+    },
+    itemsSummaryText: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: c.primary,
+      textAlign: 'center',
+    },
+    productList: {
+      gap: 8,
+      paddingBottom: 16,
+    },
+    productCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: c.card,
+      borderRadius: 10,
+      padding: 14,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    productCardAdded: {
+      borderColor: c.statusActive,
+      backgroundColor: c.badge,
+    },
+    productCardInfo: {
+      flex: 1,
+    },
+    productCardName: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: c.text,
+      marginBottom: 2,
+    },
+    productCardSku: {
+      fontSize: 12,
+      color: c.textMuted,
+      marginBottom: 4,
+    },
+    productCardMeta: {
+      flexDirection: 'row',
+      gap: 12,
+      alignItems: 'center',
+    },
+    productCardPrice: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: c.primary,
+    },
+    productCardStock: {
+      fontSize: 12,
+      color: c.textSecondary,
+    },
+    outOfStockText: {
+      color: c.danger,
+    },
+    addedBadge: {
+      backgroundColor: c.badge,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 6,
+      marginLeft: 8,
+    },
+    addedBadgeText: {
+      fontSize: 11,
+      fontWeight: '600',
+      color: c.statusActive,
+    },
+    emptySmall: {
+      alignItems: 'center',
+      paddingVertical: 40,
+    },
+    emptySmallText: {
+      fontSize: 14,
+      color: c.textMuted,
+    },
 
-  // Quantity Modal
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 32,
-  },
-  modalContent: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    padding: 24,
-    width: '100%',
-    maxWidth: 360,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0f172a',
-    marginBottom: 4,
-  },
-  modalSubtitle: {
-    fontSize: 13,
-    color: '#64748b',
-    marginBottom: 4,
-  },
-  modalPrice: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#1e40af',
-    marginBottom: 20,
-  },
-  modalLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#334155',
-    marginBottom: 8,
-  },
-  qtyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginBottom: 24,
-  },
-  qtyButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: '#f1f5f9',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  qtyButtonText: {
-    fontSize: 22,
-    fontWeight: '600',
-    color: '#334155',
-  },
-  qtyInput: {
-    flex: 1,
-    backgroundColor: '#ffffff',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#0f172a',
-  },
-  modalActions: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  modalCancelButton: {
-    flex: 1,
-    paddingVertical: 14,
-    borderRadius: 10,
-    backgroundColor: '#f1f5f9',
-    alignItems: 'center',
-  },
-  modalCancelText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#64748b',
-  },
-  modalAddButton: {
-    flex: 1,
-    paddingVertical: 14,
-    borderRadius: 10,
-    backgroundColor: '#1e40af',
-    alignItems: 'center',
-  },
-  modalAddText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#ffffff',
-  },
+    // Quantity Modal
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: c.overlay,
+      justifyContent: 'center',
+      alignItems: 'center',
+      padding: 32,
+    },
+    modalContent: {
+      backgroundColor: c.card,
+      borderRadius: 16,
+      padding: 24,
+      width: '100%',
+      maxWidth: 360,
+    },
+    modalTitle: {
+      fontSize: 18,
+      fontWeight: '700',
+      color: c.text,
+      marginBottom: 4,
+    },
+    modalSubtitle: {
+      fontSize: 13,
+      color: c.textSecondary,
+      marginBottom: 4,
+    },
+    modalPrice: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: c.primary,
+      marginBottom: 20,
+    },
+    modalLabel: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: c.textSecondary,
+      marginBottom: 8,
+    },
+    qtyRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      marginBottom: 24,
+    },
+    qtyButton: {
+      width: 44,
+      height: 44,
+      borderRadius: 10,
+      backgroundColor: c.bgSecondary,
+      justifyContent: 'center',
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    qtyButtonText: {
+      fontSize: 22,
+      fontWeight: '600',
+      color: c.textSecondary,
+    },
+    qtyInput: {
+      flex: 1,
+      backgroundColor: c.bg,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: c.border,
+      paddingVertical: 10,
+      paddingHorizontal: 16,
+      fontSize: 18,
+      fontWeight: '600',
+      color: c.text,
+    },
+    modalActions: {
+      flexDirection: 'row',
+      gap: 12,
+    },
+    modalCancelButton: {
+      flex: 1,
+      paddingVertical: 14,
+      borderRadius: 10,
+      backgroundColor: c.bgSecondary,
+      alignItems: 'center',
+    },
+    modalCancelText: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: c.textSecondary,
+    },
+    modalAddButton: {
+      flex: 1,
+      paddingVertical: 14,
+      borderRadius: 10,
+      backgroundColor: c.primary,
+      alignItems: 'center',
+    },
+    modalAddText: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: c.primaryText,
+    },
 
-  // Review Step
-  reviewContent: {
-    paddingBottom: 32,
-  },
-  reviewSection: {
-    marginBottom: 20,
-  },
-  reviewLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#64748b',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 8,
-  },
-  reviewValue: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#0f172a',
-  },
-  reviewItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderRadius: 10,
-    padding: 14,
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  reviewItemInfo: {
-    flex: 1,
-    marginRight: 12,
-  },
-  reviewItemName: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#0f172a',
-    marginBottom: 2,
-  },
-  reviewItemDetail: {
-    fontSize: 13,
-    color: '#64748b',
-  },
-  reviewItemRight: {
-    alignItems: 'flex-end',
-  },
-  reviewItemTotal: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#1e40af',
-    marginBottom: 4,
-  },
-  removeText: {
-    fontSize: 12,
-    color: '#dc2626',
-    fontWeight: '500',
-  },
-  paymentToggle: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  paymentOption: {
-    flex: 1,
-    paddingVertical: 14,
-    borderRadius: 10,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    alignItems: 'center',
-  },
-  paymentOptionActive: {
-    backgroundColor: '#1e40af',
-    borderColor: '#1e40af',
-  },
-  paymentOptionText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#64748b',
-  },
-  paymentOptionTextActive: {
-    color: '#ffffff',
-  },
-  input: {
-    backgroundColor: '#ffffff',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: '#0f172a',
-  },
-  textArea: {
-    minHeight: 80,
-    paddingTop: 12,
-  },
-  helperText: {
-    fontSize: 12,
-    color: '#94a3b8',
-    marginTop: 4,
-  },
-  totalsCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
-    padding: 16,
-    marginTop: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  totalLine: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 8,
-  },
-  totalLineLabel: {
-    fontSize: 14,
-    color: '#64748b',
-  },
-  totalLineValue: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#0f172a',
-  },
-  discountValue: {
-    color: '#dc2626',
-  },
-  grandTotalLine: {
-    marginTop: 4,
-    paddingTop: 12,
-    borderTopWidth: 2,
-    borderTopColor: '#e2e8f0',
-  },
-  grandTotalLabel: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  grandTotalValue: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: '#1e40af',
-  },
+    // Review Step
+    reviewContent: {
+      paddingBottom: 32,
+    },
+    reviewSection: {
+      marginBottom: 20,
+    },
+    reviewLabel: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: c.textSecondary,
+      textTransform: 'uppercase',
+      letterSpacing: 0.5,
+      marginBottom: 8,
+    },
+    reviewValue: {
+      fontSize: 16,
+      fontWeight: '600',
+      color: c.text,
+    },
+    reviewItem: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      backgroundColor: c.card,
+      borderRadius: 10,
+      padding: 14,
+      marginBottom: 8,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    reviewItemInfo: {
+      flex: 1,
+      marginRight: 12,
+    },
+    reviewItemName: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: c.text,
+      marginBottom: 2,
+    },
+    reviewItemDetail: {
+      fontSize: 13,
+      color: c.textSecondary,
+    },
+    reviewItemRight: {
+      alignItems: 'flex-end',
+    },
+    reviewItemTotal: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: c.primary,
+      marginBottom: 4,
+    },
+    removeText: {
+      fontSize: 12,
+      color: c.danger,
+      fontWeight: '500',
+    },
+    paymentToggle: {
+      flexDirection: 'row',
+      gap: 12,
+    },
+    paymentOption: {
+      flex: 1,
+      paddingVertical: 14,
+      borderRadius: 10,
+      backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: c.border,
+      alignItems: 'center',
+    },
+    paymentOptionActive: {
+      backgroundColor: c.primary,
+      borderColor: c.primary,
+    },
+    paymentOptionText: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: c.textSecondary,
+    },
+    paymentOptionTextActive: {
+      color: c.primaryText,
+    },
+    input: {
+      backgroundColor: c.bg,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: c.border,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      fontSize: 15,
+      color: c.text,
+    },
+    textArea: {
+      minHeight: 80,
+      paddingTop: 12,
+    },
+    helperText: {
+      fontSize: 12,
+      color: c.textMuted,
+      marginTop: 4,
+    },
+    totalsCard: {
+      backgroundColor: c.card,
+      borderRadius: 12,
+      padding: 16,
+      marginTop: 8,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.05,
+      shadowRadius: 4,
+      elevation: 1,
+    },
+    totalLine: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingVertical: 8,
+    },
+    totalLineLabel: {
+      fontSize: 14,
+      color: c.textSecondary,
+    },
+    totalLineValue: {
+      fontSize: 14,
+      fontWeight: '500',
+      color: c.text,
+    },
+    discountValue: {
+      color: c.danger,
+    },
+    grandTotalLine: {
+      marginTop: 4,
+      paddingTop: 12,
+      borderTopWidth: 2,
+      borderTopColor: c.border,
+    },
+    grandTotalLabel: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: c.text,
+    },
+    grandTotalValue: {
+      fontSize: 22,
+      fontWeight: '700',
+      color: c.primary,
+    },
 
-  // Confirm Step
-  confirmContent: {
-    paddingBottom: 32,
-  },
-  confirmCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
-    padding: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 1,
-    marginBottom: 16,
-  },
-  confirmDraftNumber: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0f172a',
-    marginBottom: 16,
-    textAlign: 'center',
-  },
-  confirmRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-  },
-  confirmLabel: {
-    fontSize: 14,
-    color: '#64748b',
-  },
-  confirmValue: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#0f172a',
-  },
-  confirmTotalRow: {
-    borderBottomWidth: 0,
-    marginTop: 4,
-    paddingTop: 12,
-    borderTopWidth: 2,
-    borderTopColor: '#e2e8f0',
-  },
-  confirmTotalLabel: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  confirmTotalValue: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: '#1e40af',
-  },
-  confirmNote: {
-    backgroundColor: '#eff6ff',
-    borderRadius: 10,
-    padding: 16,
-    marginBottom: 24,
-  },
-  confirmNoteText: {
-    fontSize: 13,
-    color: '#1e40af',
-    lineHeight: 20,
-    textAlign: 'center',
-  },
-  saveButton: {
-    backgroundColor: '#1e40af',
-    borderRadius: 12,
-    paddingVertical: 16,
-    alignItems: 'center',
-  },
-  saveButtonDisabled: {
-    opacity: 0.5,
-  },
-  saveButtonText: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: '600',
-  },
+    // Confirm Step
+    confirmContent: {
+      paddingBottom: 32,
+    },
+    confirmCard: {
+      backgroundColor: c.card,
+      borderRadius: 12,
+      padding: 20,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.05,
+      shadowRadius: 4,
+      elevation: 1,
+      marginBottom: 16,
+    },
+    confirmDraftNumber: {
+      fontSize: 18,
+      fontWeight: '700',
+      color: c.text,
+      marginBottom: 16,
+      textAlign: 'center',
+    },
+    confirmRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingVertical: 10,
+      borderBottomWidth: 1,
+      borderBottomColor: c.borderLight,
+    },
+    confirmLabel: {
+      fontSize: 14,
+      color: c.textSecondary,
+    },
+    confirmValue: {
+      fontSize: 14,
+      fontWeight: '500',
+      color: c.text,
+    },
+    confirmTotalRow: {
+      borderBottomWidth: 0,
+      marginTop: 4,
+      paddingTop: 12,
+      borderTopWidth: 2,
+      borderTopColor: c.border,
+    },
+    confirmTotalLabel: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: c.text,
+    },
+    confirmTotalValue: {
+      fontSize: 22,
+      fontWeight: '700',
+      color: c.primary,
+    },
+    confirmNote: {
+      backgroundColor: c.badge,
+      borderRadius: 10,
+      padding: 16,
+      marginBottom: 24,
+    },
+    confirmNoteText: {
+      fontSize: 13,
+      color: c.primary,
+      lineHeight: 20,
+      textAlign: 'center',
+    },
+    saveButton: {
+      backgroundColor: c.primary,
+      borderRadius: 12,
+      paddingVertical: 16,
+      alignItems: 'center',
+    },
+    saveButtonDisabled: {
+      opacity: 0.5,
+    },
+    saveButtonText: {
+      color: c.primaryText,
+      fontSize: 16,
+      fontWeight: '600',
+    },
 
-  // Navigation Bar
-  navBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#ffffff',
-    borderTopWidth: 1,
-    borderTopColor: '#e2e8f0',
-  },
-  backButton: {
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 10,
-    backgroundColor: '#f1f5f9',
-  },
-  backButtonText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#334155',
-  },
-  nextButton: {
-    paddingHorizontal: 32,
-    paddingVertical: 12,
-    borderRadius: 10,
-    backgroundColor: '#1e40af',
-  },
-  nextButtonDisabled: {
-    opacity: 0.4,
-  },
-  nextButtonText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#ffffff',
-  },
-})
+    // Navigation Bar
+    navBar: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      backgroundColor: c.card,
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+    },
+    backButton: {
+      paddingHorizontal: 20,
+      paddingVertical: 12,
+      borderRadius: 10,
+      backgroundColor: c.bgSecondary,
+    },
+    backButtonText: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: c.textSecondary,
+    },
+    nextButton: {
+      paddingHorizontal: 32,
+      paddingVertical: 12,
+      borderRadius: 10,
+      backgroundColor: c.primary,
+    },
+    nextButtonDisabled: {
+      opacity: 0.4,
+    },
+    nextButtonText: {
+      fontSize: 15,
+      fontWeight: '600',
+      color: c.primaryText,
+    },
+  })

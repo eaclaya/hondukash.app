@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import {
   View,
   Text,
@@ -17,6 +17,8 @@ import { timeAgo } from '@/shared/utils'
 import { database } from '@/db'
 import { useTranslation, useLocaleStore } from '@/i18n'
 import type { Locale } from '@/i18n'
+import { useTheme } from '@/theme'
+import type { Colors, ThemeMode } from '@/theme'
 
 export default function SettingsScreen() {
   const { user, store, stores, tenant } = useAuthStore()
@@ -26,7 +28,9 @@ export default function SettingsScreen() {
   const router = useRouter()
   const { t } = useTranslation()
   const { locale, setLocale } = useLocaleStore()
+  const { colors, themeMode, setThemeMode } = useTheme()
   const [isResetting, setIsResetting] = useState(false)
+  const styles = useMemo(() => createStyles(colors), [colors])
 
   const handleFullSync = async () => {
     if (!isConnected) {
@@ -86,6 +90,12 @@ export default function SettingsScreen() {
     ])
   }
 
+  const themeOptions: { value: ThemeMode; label: string }[] = [
+    { value: 'system', label: t('settings.system') },
+    { value: 'light', label: t('settings.light') },
+    { value: 'dark', label: t('settings.dark') },
+  ]
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Stack.Screen options={{ title: t('settings.title') }} />
@@ -120,14 +130,42 @@ export default function SettingsScreen() {
         </View>
       </View>
 
+      {/* Theme Section */}
+      <Text style={styles.sectionTitle}>{t('settings.theme')}</Text>
+      <View style={styles.card}>
+        <View style={styles.pickerRow}>
+          {themeOptions.map((opt) => (
+            <TouchableOpacity
+              key={opt.value}
+              style={[
+                styles.pickerOption,
+                themeMode === opt.value && styles.pickerOptionActive,
+              ]}
+              onPress={() => setThemeMode(opt.value)}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: themeMode === opt.value }}
+            >
+              <Text
+                style={[
+                  styles.pickerOptionText,
+                  themeMode === opt.value && styles.pickerOptionTextActive,
+                ]}
+              >
+                {opt.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+
       {/* Language Section */}
       <Text style={styles.sectionTitle}>{t('settings.language')}</Text>
       <View style={styles.card}>
-        <View style={styles.languageRow}>
+        <View style={styles.pickerRow}>
           <TouchableOpacity
             style={[
-              styles.languageOption,
-              locale === 'es' && styles.languageOptionActive,
+              styles.pickerOption,
+              locale === 'es' && styles.pickerOptionActive,
             ]}
             onPress={() => setLocale('es' as Locale)}
             accessibilityRole="radio"
@@ -135,8 +173,8 @@ export default function SettingsScreen() {
           >
             <Text
               style={[
-                styles.languageOptionText,
-                locale === 'es' && styles.languageOptionTextActive,
+                styles.pickerOptionText,
+                locale === 'es' && styles.pickerOptionTextActive,
               ]}
             >
               {t('settings.spanish')}
@@ -144,8 +182,8 @@ export default function SettingsScreen() {
           </TouchableOpacity>
           <TouchableOpacity
             style={[
-              styles.languageOption,
-              locale === 'en' && styles.languageOptionActive,
+              styles.pickerOption,
+              locale === 'en' && styles.pickerOptionActive,
             ]}
             onPress={() => setLocale('en' as Locale)}
             accessibilityRole="radio"
@@ -153,8 +191,8 @@ export default function SettingsScreen() {
           >
             <Text
               style={[
-                styles.languageOptionText,
-                locale === 'en' && styles.languageOptionTextActive,
+                styles.pickerOptionText,
+                locale === 'en' && styles.pickerOptionTextActive,
               ]}
             >
               {t('settings.english')}
@@ -203,7 +241,7 @@ export default function SettingsScreen() {
           activeOpacity={0.8}
         >
           {isSyncing ? (
-            <ActivityIndicator color="#1e40af" size="small" />
+            <ActivityIndicator color={colors.primary} size="small" />
           ) : (
             <Text style={styles.actionButtonText}>{t('settings.syncNow')}</Text>
           )}
@@ -219,7 +257,6 @@ export default function SettingsScreen() {
         </TouchableOpacity>
       </View>
 
-
       {/* Danger Zone */}
       <Text style={[styles.sectionTitle, styles.dangerTitle]}>{t('settings.dangerZone')}</Text>
       <View style={styles.dangerCard}>
@@ -230,7 +267,7 @@ export default function SettingsScreen() {
           activeOpacity={0.8}
         >
           {isResetting ? (
-            <ActivityIndicator color="#dc2626" size="small" />
+            <ActivityIndicator color={colors.danger} size="small" />
           ) : (
             <Text style={styles.dangerButtonText}>{t('settings.resetLocalData')}</Text>
           )}
@@ -254,161 +291,162 @@ export default function SettingsScreen() {
   )
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f8fafc',
-  },
-  content: {
-    padding: 16,
-    paddingBottom: 40,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#64748b',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 8,
-    marginTop: 20,
-  },
-  card: {
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-  },
-  lastRow: {
-    borderBottomWidth: 0,
-  },
-  rowLabel: {
-    fontSize: 14,
-    color: '#64748b',
-  },
-  rowValue: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#0f172a',
-    flex: 1,
-    textAlign: 'right',
-    marginLeft: 16,
-  },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginRight: 8,
-  },
-  online: {
-    backgroundColor: '#22c55e',
-  },
-  offline: {
-    backgroundColor: '#f59e0b',
-  },
-  syncError: {
-    fontSize: 13,
-    color: '#dc2626',
-    paddingHorizontal: 4,
-    paddingBottom: 12,
-  },
-  languageRow: {
-    flexDirection: 'row',
-    gap: 12,
-    paddingVertical: 12,
-  },
-  languageOption: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 10,
-    backgroundColor: '#f1f5f9',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  languageOptionActive: {
-    backgroundColor: '#1e40af',
-    borderColor: '#1e40af',
-  },
-  languageOptionText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#64748b',
-  },
-  languageOptionTextActive: {
-    color: '#ffffff',
-  },
-  actionsGroup: {
-    flexDirection: 'row',
-    gap: 12,
-    marginTop: 12,
-  },
-  actionButton: {
-    flex: 1,
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#1e40af',
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  actionButtonDisabled: {
-    opacity: 0.5,
-  },
-  actionButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#1e40af',
-  },
-  dangerTitle: {
-    color: '#dc2626',
-    marginTop: 32,
-  },
-  dangerCard: {
-    gap: 12,
-  },
-  dangerButton: {
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#dc2626',
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  dangerButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#dc2626',
-  },
-  logoutButton: {
-    backgroundColor: '#dc2626',
-    borderRadius: 12,
-    paddingVertical: 16,
-    alignItems: 'center',
-  },
-  logoutButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#ffffff',
-  },
-  appInfo: {
-    alignItems: 'center',
-    marginTop: 32,
-    gap: 4,
-  },
-  appInfoText: {
-    fontSize: 12,
-    color: '#94a3b8',
-  },
-})
+const createStyles = (c: Colors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: c.bgSecondary,
+    },
+    content: {
+      padding: 16,
+      paddingBottom: 40,
+    },
+    sectionTitle: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: c.textSecondary,
+      textTransform: 'uppercase',
+      letterSpacing: 0.5,
+      marginBottom: 8,
+      marginTop: 20,
+    },
+    card: {
+      backgroundColor: c.card,
+      borderRadius: 12,
+      paddingHorizontal: 16,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.05,
+      shadowRadius: 4,
+      elevation: 1,
+    },
+    row: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingVertical: 14,
+      borderBottomWidth: 1,
+      borderBottomColor: c.borderLight,
+    },
+    lastRow: {
+      borderBottomWidth: 0,
+    },
+    rowLabel: {
+      fontSize: 14,
+      color: c.textSecondary,
+    },
+    rowValue: {
+      fontSize: 14,
+      fontWeight: '500',
+      color: c.text,
+      flex: 1,
+      textAlign: 'right',
+      marginLeft: 16,
+    },
+    statusDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      marginRight: 8,
+    },
+    online: {
+      backgroundColor: c.statusActive,
+    },
+    offline: {
+      backgroundColor: c.statusInactive,
+    },
+    syncError: {
+      fontSize: 13,
+      color: c.danger,
+      paddingHorizontal: 4,
+      paddingBottom: 12,
+    },
+    pickerRow: {
+      flexDirection: 'row',
+      gap: 12,
+      paddingVertical: 12,
+    },
+    pickerOption: {
+      flex: 1,
+      paddingVertical: 12,
+      borderRadius: 10,
+      backgroundColor: c.badge,
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    pickerOptionActive: {
+      backgroundColor: c.primary,
+      borderColor: c.primary,
+    },
+    pickerOptionText: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: c.textSecondary,
+    },
+    pickerOptionTextActive: {
+      color: c.primaryText,
+    },
+    actionsGroup: {
+      flexDirection: 'row',
+      gap: 12,
+      marginTop: 12,
+    },
+    actionButton: {
+      flex: 1,
+      backgroundColor: c.card,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.primary,
+      paddingVertical: 14,
+      alignItems: 'center',
+    },
+    actionButtonDisabled: {
+      opacity: 0.5,
+    },
+    actionButtonText: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: c.primary,
+    },
+    dangerTitle: {
+      color: c.danger,
+      marginTop: 32,
+    },
+    dangerCard: {
+      gap: 12,
+    },
+    dangerButton: {
+      backgroundColor: c.card,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.danger,
+      paddingVertical: 14,
+      alignItems: 'center',
+    },
+    dangerButtonText: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: c.danger,
+    },
+    logoutButton: {
+      backgroundColor: c.danger,
+      borderRadius: 12,
+      paddingVertical: 16,
+      alignItems: 'center',
+    },
+    logoutButtonText: {
+      fontSize: 16,
+      fontWeight: '600',
+      color: c.primaryText,
+    },
+    appInfo: {
+      alignItems: 'center',
+      marginTop: 32,
+      gap: 4,
+    },
+    appInfoText: {
+      fontSize: 12,
+      color: c.textMuted,
+    },
+  })

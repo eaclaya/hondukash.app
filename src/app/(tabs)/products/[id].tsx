@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import {
   View,
   Text,
@@ -13,6 +13,7 @@ import { formatCurrency } from '@/shared/utils'
 import { calculateTaxAmount } from '@/shared/utils/calculations'
 import { useAuthStore } from '@/stores/auth'
 import { useTranslation } from '@/i18n'
+import { useTheme, type Colors } from '@/theme'
 import type Product from '@/db/models/Product'
 import type ProductStore from '@/db/models/ProductStore'
 import type Category from '@/db/models/Category'
@@ -24,6 +25,8 @@ export default function ProductDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { store: currentStore } = useAuthStore()
   const { t } = useTranslation()
+  const { colors } = useTheme()
+  const styles = useMemo(() => createStyles(colors), [colors])
   const [product, setProduct] = useState<Product | null>(null)
   const [productStore, setProductStore] = useState<ProductStore | null>(null)
   const [category, setCategory] = useState<Category | null>(null)
@@ -125,7 +128,7 @@ export default function ProductDetailScreen() {
     return (
       <View style={styles.loadingContainer}>
         <Stack.Screen options={{ title: t('products.product') }} />
-        <ActivityIndicator size="large" color="#1e40af" />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     )
   }
@@ -329,10 +332,10 @@ export default function ProductDetailScreen() {
   )
 }
 
-const styles = StyleSheet.create({
+const createStyles = (c: Colors) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: c.bgSecondary,
   },
   content: {
     padding: 16,
@@ -342,11 +345,11 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: c.bgSecondary,
   },
   errorText: {
     fontSize: 16,
-    color: '#64748b',
+    color: c.textSecondary,
     marginTop: 16,
   },
   header: {
@@ -355,7 +358,7 @@ const styles = StyleSheet.create({
   productName: {
     fontSize: 26,
     fontWeight: '700',
-    color: '#0f172a',
+    color: c.text,
     marginBottom: 8,
   },
   badges: {
@@ -363,7 +366,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   serviceBadge: {
-    backgroundColor: '#ede9fe',
+    backgroundColor: c.badge,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 6,
@@ -371,7 +374,7 @@ const styles = StyleSheet.create({
   serviceBadgeText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#7c3aed',
+    color: c.badgeText,
   },
   statusBadge: {
     paddingHorizontal: 10,
@@ -379,20 +382,20 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   activeBadge: {
-    backgroundColor: '#dcfce7',
+    backgroundColor: c.badge,
   },
   inactiveBadge: {
-    backgroundColor: '#fef2f2',
+    backgroundColor: c.dangerBg,
   },
   statusBadgeText: {
     fontSize: 12,
     fontWeight: '600',
   },
   activeText: {
-    color: '#16a34a',
+    color: c.statusActive,
   },
   inactiveText: {
-    color: '#dc2626',
+    color: c.danger,
   },
   section: {
     marginBottom: 20,
@@ -400,13 +403,13 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#64748b',
+    color: c.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 8,
   },
   infoCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: c.card,
     borderRadius: 12,
     padding: 16,
     shadowColor: '#000',
@@ -421,26 +424,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    borderBottomColor: c.borderLight,
   },
   infoLabel: {
     fontSize: 14,
-    color: '#64748b',
+    color: c.textSecondary,
   },
   infoValue: {
     fontSize: 14,
     fontWeight: '500',
-    color: '#0f172a',
+    color: c.text,
   },
   salePriceValue: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#16a34a',
+    color: c.statusActive,
   },
   priceValue: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#1e40af',
+    color: c.primary,
   },
   listPriceRow: {
     flexDirection: 'row',
@@ -448,27 +451,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    borderBottomColor: c.borderLight,
   },
   listPriceValues: {
     alignItems: 'flex-end',
   },
   listPriceBase: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: c.textMuted,
     marginTop: 2,
   },
   outOfStock: {
-    color: '#dc2626',
+    color: c.danger,
   },
   description: {
     fontSize: 14,
-    color: '#334155',
+    color: c.text,
     lineHeight: 22,
   },
   noDataText: {
     fontSize: 14,
-    color: '#94a3b8',
+    color: c.textMuted,
     fontStyle: 'italic',
     paddingVertical: 4,
   },

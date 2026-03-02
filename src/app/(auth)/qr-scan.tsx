@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useMemo } from 'react'
 import {
   View,
   Text,
@@ -11,6 +11,8 @@ import { useRouter } from 'expo-router'
 import { useAuth } from '@/hooks/useAuth'
 import { useTranslation } from '@/i18n'
 import { parseQRLoginUrl } from '@/shared/schemas'
+import { useTheme } from '@/theme'
+import type { Colors } from '@/theme'
 
 export default function QRScanScreen() {
   const [scanned, setScanned] = useState(false)
@@ -20,6 +22,8 @@ export default function QRScanScreen() {
   const { loginWithQR, loginError, setLoginError } = useAuth()
   const router = useRouter()
   const { t } = useTranslation()
+  const { colors } = useTheme()
+  const styles = useMemo(() => createStyles(colors), [colors])
 
   const handleBarCodeScanned = useCallback(
     async ({ data }: { data: string }) => {
@@ -74,7 +78,7 @@ export default function QRScanScreen() {
   if (!permission) {
     return (
       <View style={styles.container}>
-        <ActivityIndicator size="large" color="#1e40af" />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     )
   }
@@ -134,7 +138,7 @@ export default function QRScanScreen() {
             <Text style={styles.subtitle}>{t('auth.mobileSales')}</Text>
           </View>
           <View style={styles.card}>
-            <ActivityIndicator size="large" color="#1e40af" />
+            <ActivityIndicator size="large" color={colors.primary} />
             <Text style={styles.processingText}>{t('qrScan.processing')}</Text>
           </View>
         </View>
@@ -225,183 +229,184 @@ const VIEWFINDER_SIZE = 260
 const CORNER_SIZE = 32
 const CORNER_WIDTH = 4
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f8fafc',
-  },
-  content: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-  },
-  header: {
-    alignItems: 'center',
-    marginBottom: 48,
-  },
-  logo: {
-    fontSize: 36,
-    fontWeight: '700',
-    color: '#1e40af',
-  },
-  subtitle: {
-    fontSize: 16,
-    color: '#64748b',
-    marginTop: 4,
-  },
-  card: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    padding: 24,
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  permissionTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#334155',
-    marginBottom: 8,
-  },
-  permissionMessage: {
-    fontSize: 14,
-    color: '#64748b',
-    textAlign: 'center',
-    marginBottom: 24,
-    lineHeight: 20,
-  },
-  button: {
-    backgroundColor: '#1e40af',
-    borderRadius: 10,
-    paddingVertical: 16,
-    paddingHorizontal: 32,
-    alignItems: 'center',
-    width: '100%',
-  },
-  buttonText: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  devButton: {
-    backgroundColor: '#f59e0b',
-    marginTop: 12,
-  },
-  linkButton: {
-    marginTop: 16,
-    paddingVertical: 8,
-  },
-  linkText: {
-    color: '#1e40af',
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  processingText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: '#64748b',
-  },
-  errorText: {
-    fontSize: 14,
-    color: '#ef4444',
-    textAlign: 'center',
-    marginBottom: 24,
-    lineHeight: 20,
-  },
+const createStyles = (c: Colors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: c.bgSecondary,
+    },
+    content: {
+      flex: 1,
+      justifyContent: 'center',
+      paddingHorizontal: 24,
+    },
+    header: {
+      alignItems: 'center',
+      marginBottom: 48,
+    },
+    logo: {
+      fontSize: 36,
+      fontWeight: '700',
+      color: c.primary,
+    },
+    subtitle: {
+      fontSize: 16,
+      color: c.textSecondary,
+      marginTop: 4,
+    },
+    card: {
+      backgroundColor: c.card,
+      borderRadius: 16,
+      padding: 24,
+      alignItems: 'center',
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.05,
+      shadowRadius: 8,
+      elevation: 2,
+    },
+    permissionTitle: {
+      fontSize: 18,
+      fontWeight: '600',
+      color: c.textSecondary,
+      marginBottom: 8,
+    },
+    permissionMessage: {
+      fontSize: 14,
+      color: c.textSecondary,
+      textAlign: 'center',
+      marginBottom: 24,
+      lineHeight: 20,
+    },
+    button: {
+      backgroundColor: c.primary,
+      borderRadius: 10,
+      paddingVertical: 16,
+      paddingHorizontal: 32,
+      alignItems: 'center',
+      width: '100%',
+    },
+    buttonText: {
+      color: c.primaryText,
+      fontSize: 16,
+      fontWeight: '600',
+    },
+    devButton: {
+      backgroundColor: c.statusInactive,
+      marginTop: 12,
+    },
+    linkButton: {
+      marginTop: 16,
+      paddingVertical: 8,
+    },
+    linkText: {
+      color: c.primary,
+      fontSize: 14,
+      fontWeight: '500',
+    },
+    processingText: {
+      marginTop: 16,
+      fontSize: 16,
+      color: c.textSecondary,
+    },
+    errorText: {
+      fontSize: 14,
+      color: c.danger,
+      textAlign: 'center',
+      marginBottom: 24,
+      lineHeight: 20,
+    },
 
-  // Camera & overlay
-  cameraContainer: {
-    flex: 1,
-    backgroundColor: '#000',
-  },
-  overlay: {
-    ...StyleSheet.absoluteFillObject,
-    justifyContent: 'space-between',
-  },
-  overlayHeader: {
-    alignItems: 'center',
-    paddingTop: 80,
-    paddingHorizontal: 24,
-  },
-  overlayLogo: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: '#ffffff',
-  },
-  overlaySubtitle: {
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.8)',
-    marginTop: 8,
-    textAlign: 'center',
-  },
-  viewfinderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  overlayFill: {
-    flex: 1,
-  },
-  viewfinder: {
-    width: VIEWFINDER_SIZE,
-    height: VIEWFINDER_SIZE,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.3)',
-  },
-  corner: {
-    position: 'absolute',
-    width: CORNER_SIZE,
-    height: CORNER_SIZE,
-  },
-  cornerTL: {
-    top: -1,
-    left: -1,
-    borderTopWidth: CORNER_WIDTH,
-    borderLeftWidth: CORNER_WIDTH,
-    borderColor: '#ffffff',
-    borderTopLeftRadius: 16,
-  },
-  cornerTR: {
-    top: -1,
-    right: -1,
-    borderTopWidth: CORNER_WIDTH,
-    borderRightWidth: CORNER_WIDTH,
-    borderColor: '#ffffff',
-    borderTopRightRadius: 16,
-  },
-  cornerBL: {
-    bottom: -1,
-    left: -1,
-    borderBottomWidth: CORNER_WIDTH,
-    borderLeftWidth: CORNER_WIDTH,
-    borderColor: '#ffffff',
-    borderBottomLeftRadius: 16,
-  },
-  cornerBR: {
-    bottom: -1,
-    right: -1,
-    borderBottomWidth: CORNER_WIDTH,
-    borderRightWidth: CORNER_WIDTH,
-    borderColor: '#ffffff',
-    borderBottomRightRadius: 16,
-  },
-  overlayFooter: {
-    alignItems: 'center',
-    paddingBottom: 60,
-  },
-  manualLoginButton: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    borderRadius: 10,
-    paddingVertical: 14,
-    paddingHorizontal: 32,
-  },
-  manualLoginText: {
-    color: '#ffffff',
-    fontSize: 15,
-    fontWeight: '500',
-  },
-})
+    // Camera & overlay
+    cameraContainer: {
+      flex: 1,
+      backgroundColor: '#000',
+    },
+    overlay: {
+      ...StyleSheet.absoluteFillObject,
+      justifyContent: 'space-between',
+    },
+    overlayHeader: {
+      alignItems: 'center',
+      paddingTop: 80,
+      paddingHorizontal: 24,
+    },
+    overlayLogo: {
+      fontSize: 28,
+      fontWeight: '700',
+      color: c.primaryText,
+    },
+    overlaySubtitle: {
+      fontSize: 14,
+      color: 'rgba(255,255,255,0.8)',
+      marginTop: 8,
+      textAlign: 'center',
+    },
+    viewfinderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    overlayFill: {
+      flex: 1,
+    },
+    viewfinder: {
+      width: VIEWFINDER_SIZE,
+      height: VIEWFINDER_SIZE,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: 'rgba(255,255,255,0.3)',
+    },
+    corner: {
+      position: 'absolute',
+      width: CORNER_SIZE,
+      height: CORNER_SIZE,
+    },
+    cornerTL: {
+      top: -1,
+      left: -1,
+      borderTopWidth: CORNER_WIDTH,
+      borderLeftWidth: CORNER_WIDTH,
+      borderColor: c.primaryText,
+      borderTopLeftRadius: 16,
+    },
+    cornerTR: {
+      top: -1,
+      right: -1,
+      borderTopWidth: CORNER_WIDTH,
+      borderRightWidth: CORNER_WIDTH,
+      borderColor: c.primaryText,
+      borderTopRightRadius: 16,
+    },
+    cornerBL: {
+      bottom: -1,
+      left: -1,
+      borderBottomWidth: CORNER_WIDTH,
+      borderLeftWidth: CORNER_WIDTH,
+      borderColor: c.primaryText,
+      borderBottomLeftRadius: 16,
+    },
+    cornerBR: {
+      bottom: -1,
+      right: -1,
+      borderBottomWidth: CORNER_WIDTH,
+      borderRightWidth: CORNER_WIDTH,
+      borderColor: c.primaryText,
+      borderBottomRightRadius: 16,
+    },
+    overlayFooter: {
+      alignItems: 'center',
+      paddingBottom: 60,
+    },
+    manualLoginButton: {
+      backgroundColor: c.overlay,
+      borderRadius: 10,
+      paddingVertical: 14,
+      paddingHorizontal: 32,
+    },
+    manualLoginText: {
+      color: c.primaryText,
+      fontSize: 15,
+      fontWeight: '500',
+    },
+  })

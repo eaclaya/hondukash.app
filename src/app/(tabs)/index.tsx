@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useAuthStore } from '@/stores/auth'
@@ -5,6 +6,7 @@ import { useSync } from '@/hooks/useSync'
 import { useNetworkStatus } from '@/hooks/useNetworkStatus'
 import { timeAgo } from '@/shared/utils'
 import { useTranslation } from '@/i18n'
+import { useTheme, type Colors } from '@/theme'
 
 export default function HomeScreen() {
   const { user, store } = useAuthStore()
@@ -12,6 +14,8 @@ export default function HomeScreen() {
   const { isConnected } = useNetworkStatus()
   const router = useRouter()
   const { t } = useTranslation()
+  const { colors } = useTheme()
+  const styles = useMemo(() => createStyles(colors), [colors])
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -94,10 +98,10 @@ export default function HomeScreen() {
   )
 }
 
-const styles = StyleSheet.create({
+const createStyles = (c: Colors) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: c.bgSecondary,
   },
   content: {
     padding: 16,
@@ -110,14 +114,14 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   online: {
-    backgroundColor: '#dcfce7',
+    backgroundColor: c.badge,
   },
   offline: {
-    backgroundColor: '#fef3c7',
+    backgroundColor: c.badge,
   },
   statusText: {
     fontSize: 13,
-    color: '#334155',
+    color: c.text,
     fontWeight: '500',
     textAlign: 'center',
   },
@@ -127,15 +131,15 @@ const styles = StyleSheet.create({
   greeting: {
     fontSize: 28,
     fontWeight: '700',
-    color: '#0f172a',
+    color: c.text,
   },
   storeName: {
     fontSize: 16,
-    color: '#64748b',
+    color: c.textSecondary,
     marginTop: 4,
   },
   card: {
-    backgroundColor: '#ffffff',
+    backgroundColor: c.card,
     borderRadius: 12,
     padding: 20,
     marginBottom: 24,
@@ -148,16 +152,16 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#334155',
+    color: c.text,
     marginBottom: 8,
   },
   syncStatus: {
     fontSize: 14,
-    color: '#64748b',
+    color: c.textSecondary,
     marginBottom: 16,
   },
   syncButton: {
-    backgroundColor: '#1e40af',
+    backgroundColor: c.primary,
     borderRadius: 8,
     paddingVertical: 12,
     alignItems: 'center',
@@ -166,14 +170,14 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   syncButtonText: {
-    color: '#ffffff',
+    color: c.primaryText,
     fontSize: 14,
     fontWeight: '600',
   },
   sectionTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#0f172a',
+    color: c.text,
     marginBottom: 12,
   },
   actionsGrid: {
@@ -182,7 +186,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   actionCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: c.card,
     borderRadius: 12,
     padding: 20,
     width: '47%',
@@ -196,12 +200,12 @@ const styles = StyleSheet.create({
   actionIcon: {
     fontSize: 24,
     fontWeight: '700',
-    color: '#1e40af',
+    color: c.primary,
     marginBottom: 8,
   },
   actionLabel: {
     fontSize: 14,
-    color: '#334155',
+    color: c.text,
     fontWeight: '500',
   },
 })

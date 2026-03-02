@@ -1,8 +1,10 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { View, ActivityIndicator, StyleSheet, Text } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useAuth } from '@/hooks/useAuth'
 import { useAuthStore } from '@/stores/auth'
+import { useTheme } from '@/theme'
+import type { Colors } from '@/theme'
 
 /**
  * Deep link handler for hondukash://qr-login?domain=X&token=Y
@@ -16,6 +18,8 @@ export default function QRLoginDeepLink() {
   const { loginWithQR, loginError } = useAuth()
   const { isAuthenticated } = useAuthStore()
   const router = useRouter()
+  const { colors } = useTheme()
+  const styles = useMemo(() => createStyles(colors), [colors])
 
   useEffect(() => {
     if (!domain || !token) {
@@ -39,24 +43,25 @@ export default function QRLoginDeepLink() {
 
   return (
     <View style={styles.container}>
-      <ActivityIndicator size="large" color="#1e40af" />
+      <ActivityIndicator size="large" color={colors.primary} />
       {loginError && <Text style={styles.error}>{loginError}</Text>}
     </View>
   )
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#f8fafc',
-  },
-  error: {
-    marginTop: 16,
-    color: '#ef4444',
-    fontSize: 14,
-    textAlign: 'center',
-    paddingHorizontal: 24,
-  },
-})
+const createStyles = (c: Colors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: c.bgSecondary,
+    },
+    error: {
+      marginTop: 16,
+      color: c.danger,
+      fontSize: 14,
+      textAlign: 'center',
+      paddingHorizontal: 24,
+    },
+  })

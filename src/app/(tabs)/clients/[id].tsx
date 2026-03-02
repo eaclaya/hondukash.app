@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import {
   View,
   Text,
@@ -12,6 +12,7 @@ import { database } from '@/db'
 import { formatCurrency } from '@/shared/utils'
 import { useTranslation } from '@/i18n'
 import { useConfigStore } from '@/stores/config'
+import { useTheme, type Colors } from '@/theme'
 import type Client from '@/db/models/Client'
 import type PriceList from '@/db/models/PriceList'
 
@@ -20,6 +21,8 @@ export default function ClientDetailScreen() {
   const router = useRouter()
   const { t } = useTranslation()
   const { config } = useConfigStore()
+  const { colors } = useTheme()
+  const styles = useMemo(() => createStyles(colors), [colors])
   const [client, setClient] = useState<Client | null>(null)
   const [priceListName, setPriceListName] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -76,7 +79,7 @@ export default function ClientDetailScreen() {
     return (
       <View style={styles.loadingContainer}>
         <Stack.Screen options={{ title: t('clients.client') }} />
-        <ActivityIndicator size="large" color="#1e40af" />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     )
   }
@@ -95,13 +98,13 @@ export default function ClientDetailScreen() {
   const getTypeBadge = (type: string) => {
     switch (type) {
       case 'company':
-        return { label: t('clientTypes.company'), bg: '#dbeafe', color: '#1e40af' }
+        return { label: t('clientTypes.company'), bg: colors.badge, color: colors.badgeText }
       case 'individual':
-        return { label: t('clientTypes.individual'), bg: '#dcfce7', color: '#16a34a' }
+        return { label: t('clientTypes.individual'), bg: colors.badge, color: colors.badgeText }
       case 'contact':
-        return { label: t('clientTypes.contact'), bg: '#fef3c7', color: '#b45309' }
+        return { label: t('clientTypes.contact'), bg: colors.badge, color: colors.badgeText }
       default:
-        return { label: type, bg: '#f1f5f9', color: '#64748b' }
+        return { label: type, bg: colors.badge, color: colors.badgeText }
     }
   }
 
@@ -249,10 +252,10 @@ export default function ClientDetailScreen() {
   )
 }
 
-const styles = StyleSheet.create({
+const createStyles = (c: Colors) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: c.bgSecondary,
   },
   content: {
     padding: 16,
@@ -262,17 +265,17 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: c.bgSecondary,
   },
   errorText: {
     fontSize: 16,
-    color: '#64748b',
+    color: c.textSecondary,
     marginTop: 16,
   },
   editButton: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#1e40af',
+    color: c.primary,
   },
   header: {
     alignItems: 'center',
@@ -282,7 +285,7 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: '#1e40af',
+    backgroundColor: c.primary,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 12,
@@ -290,12 +293,12 @@ const styles = StyleSheet.create({
   avatarLargeText: {
     fontSize: 28,
     fontWeight: '700',
-    color: '#ffffff',
+    color: c.primaryText,
   },
   clientName: {
     fontSize: 24,
     fontWeight: '700',
-    color: '#0f172a',
+    color: c.text,
     marginBottom: 8,
     textAlign: 'center',
   },
@@ -313,7 +316,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   unsyncedBadge: {
-    backgroundColor: '#fef3c7',
+    backgroundColor: c.badge,
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 8,
@@ -321,7 +324,7 @@ const styles = StyleSheet.create({
   unsyncedBadgeText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#b45309',
+    color: c.badgeText,
   },
   section: {
     marginBottom: 20,
@@ -329,13 +332,13 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#64748b',
+    color: c.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 8,
   },
   infoCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: c.card,
     borderRadius: 12,
     padding: 16,
     shadowColor: '#000',
@@ -350,16 +353,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    borderBottomColor: c.borderLight,
   },
   infoLabel: {
     fontSize: 14,
-    color: '#64748b',
+    color: c.textSecondary,
   },
   infoValue: {
     fontSize: 14,
     fontWeight: '500',
-    color: '#0f172a',
+    color: c.text,
     flex: 1,
     textAlign: 'right',
     marginLeft: 16,
@@ -367,17 +370,17 @@ const styles = StyleSheet.create({
   balanceValue: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0f172a',
+    color: c.text,
   },
   balancePositive: {
-    color: '#16a34a',
+    color: c.statusActive,
   },
   balanceNegative: {
-    color: '#dc2626',
+    color: c.danger,
   },
   noDataText: {
     fontSize: 14,
-    color: '#94a3b8',
+    color: c.textMuted,
     fontStyle: 'italic',
     paddingVertical: 4,
   },

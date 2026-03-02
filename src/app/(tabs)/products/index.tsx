@@ -11,15 +11,18 @@ import {
 import { Stack, useRouter } from 'expo-router'
 import { database } from '@/db'
 import { Q } from '@nozbe/watermelondb'
-import { formatCurrency } from '@/shared/utils'
+import { formatCurrency, matchesKeywords } from '@/shared/utils'
 import { calculateTaxAmount } from '@/shared/utils/calculations'
 import { useTranslation } from '@/i18n'
+import { useTheme, type Colors } from '@/theme'
 import type Product from '@/db/models/Product'
 import type TaxRate from '@/db/models/TaxRate'
 
 export default function ProductsScreen() {
   const router = useRouter()
   const { t } = useTranslation()
+  const { colors } = useTheme()
+  const styles = useMemo(() => createStyles(colors), [colors])
   const [products, setProducts] = useState<Product[]>([])
   const [categories, setCategories] = useState<any[]>([])
   const [taxRateMap, setTaxRateMap] = useState<Record<string, TaxRate>>({})
@@ -66,12 +69,8 @@ export default function ProductsScreen() {
     let filtered = products
 
     if (search.trim()) {
-      const query = search.toLowerCase()
-      filtered = filtered.filter(
-        (p) =>
-          p.name.toLowerCase().includes(query) ||
-          (p.sku && p.sku.toLowerCase().includes(query)) ||
-          (p.barcode && p.barcode.toLowerCase().includes(query))
+      filtered = filtered.filter((p) =>
+        matchesKeywords(search, p.name, p.sku, p.barcode, p.description)
       )
     }
 
@@ -156,7 +155,7 @@ export default function ProductsScreen() {
         <TextInput
           style={styles.searchInput}
           placeholder={t('products.searchPlaceholder')}
-          placeholderTextColor="#94a3b8"
+          placeholderTextColor={colors.placeholder}
           value={search}
           onChangeText={setSearch}
           autoCapitalize="none"
@@ -210,7 +209,7 @@ export default function ProductsScreen() {
       {/* Product List */}
       {isLoading ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#1e40af" />
+          <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : (
         <FlatList
@@ -226,32 +225,32 @@ export default function ProductsScreen() {
   )
 }
 
-const styles = StyleSheet.create({
+const createStyles = (c: Colors) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: c.bgSecondary,
   },
   searchContainer: {
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 8,
-    backgroundColor: '#ffffff',
+    backgroundColor: c.bg,
     borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
+    borderBottomColor: c.border,
   },
   searchInput: {
-    backgroundColor: '#f1f5f9',
+    backgroundColor: c.bgSecondary,
     borderRadius: 10,
     paddingHorizontal: 16,
     paddingVertical: 12,
     fontSize: 15,
-    color: '#0f172a',
+    color: c.text,
   },
   filterContainer: {
-    backgroundColor: '#ffffff',
+    backgroundColor: c.bg,
     paddingBottom: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
+    borderBottomColor: c.border,
   },
   filterList: {
     paddingHorizontal: 16,
@@ -261,21 +260,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: c.badge,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: c.border,
   },
   filterChipActive: {
-    backgroundColor: '#1e40af',
-    borderColor: '#1e40af',
+    backgroundColor: c.primary,
+    borderColor: c.primary,
   },
   filterChipText: {
     fontSize: 13,
     fontWeight: '500',
-    color: '#64748b',
+    color: c.textSecondary,
   },
   filterChipTextActive: {
-    color: '#ffffff',
+    color: c.primaryText,
   },
   listContent: {
     padding: 16,
@@ -283,7 +282,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   card: {
-    backgroundColor: '#ffffff',
+    backgroundColor: c.card,
     borderRadius: 12,
     padding: 16,
     shadowColor: '#000',
@@ -301,12 +300,12 @@ const styles = StyleSheet.create({
   productName: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#0f172a',
+    color: c.text,
     flex: 1,
     marginRight: 8,
   },
   serviceBadge: {
-    backgroundColor: '#ede9fe',
+    backgroundColor: c.badge,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
@@ -314,16 +313,16 @@ const styles = StyleSheet.create({
   serviceBadgeText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#7c3aed',
+    color: c.badgeText,
   },
   sku: {
     fontSize: 13,
-    color: '#64748b',
+    color: c.textSecondary,
     marginBottom: 2,
   },
   category: {
     fontSize: 13,
-    color: '#94a3b8',
+    color: c.textMuted,
     marginBottom: 8,
   },
   cardFooter: {
@@ -333,16 +332,16 @@ const styles = StyleSheet.create({
     marginTop: 8,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
+    borderTopColor: c.borderLight,
   },
   price: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#1e40af',
+    color: c.primary,
   },
   stock: {
     fontSize: 13,
-    color: '#64748b',
+    color: c.textSecondary,
   },
   loadingContainer: {
     flex: 1,
@@ -357,18 +356,18 @@ const styles = StyleSheet.create({
   emptyIcon: {
     fontSize: 48,
     fontWeight: '700',
-    color: '#cbd5e1',
+    color: c.textMuted,
     marginBottom: 16,
   },
   emptyTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#334155',
+    color: c.text,
     marginBottom: 8,
   },
   emptySubtitle: {
     fontSize: 14,
-    color: '#94a3b8',
+    color: c.textMuted,
     textAlign: 'center',
     lineHeight: 20,
   },

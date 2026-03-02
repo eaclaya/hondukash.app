@@ -10,19 +10,19 @@ import { Stack, useLocalSearchParams } from 'expo-router'
 import { database } from '@/db'
 import { formatCurrency, formatDate } from '@/shared/utils'
 import { useTranslation } from '@/i18n'
+import { useTheme, type Colors } from '@/theme'
 import type Invoice from '@/db/models/Invoice'
 import type InvoiceItem from '@/db/models/InvoiceItem'
 
-function useStatusConfig() {
-  const { t } = useTranslation()
-  return useMemo(() => ({
-    draft: { label: t('status.draft'), bg: '#f1f5f9', color: '#64748b' },
-    sent: { label: t('status.sent'), bg: '#dbeafe', color: '#1e40af' },
-    partial: { label: t('status.partial'), bg: '#fef3c7', color: '#b45309' },
-    paid: { label: t('status.paid'), bg: '#dcfce7', color: '#16a34a' },
-    overdue: { label: t('status.overdue'), bg: '#fef2f2', color: '#dc2626' },
-    cancelled: { label: t('status.cancelled'), bg: '#f1f5f9', color: '#94a3b8' },
-  }), [t])
+function getStatusConfig(t: ReturnType<typeof useTranslation>['t'], c: Colors) {
+  return {
+    draft: { label: t('status.draft'), bg: c.badge, color: c.badgeText },
+    sent: { label: t('status.sent'), bg: c.badge, color: c.badgeText },
+    partial: { label: t('status.partial'), bg: c.badge, color: c.badgeText },
+    paid: { label: t('status.paid'), bg: c.badge, color: c.badgeText },
+    overdue: { label: t('status.overdue'), bg: c.badge, color: c.badgeText },
+    cancelled: { label: t('status.cancelled'), bg: c.badge, color: c.badgeText },
+  }
 }
 
 interface ItemWithProductName extends InvoiceItem {
@@ -32,7 +32,9 @@ interface ItemWithProductName extends InvoiceItem {
 export default function InvoiceDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { t } = useTranslation()
-  const STATUS_CONFIG = useStatusConfig()
+  const { colors } = useTheme()
+  const styles = useMemo(() => createStyles(colors), [colors])
+  const STATUS_CONFIG = useMemo(() => getStatusConfig(t, colors), [t, colors])
   const [invoice, setInvoice] = useState<Invoice | null>(null)
   const [items, setItems] = useState<ItemWithProductName[]>([])
   const [clientName, setClientName] = useState<string>('')
@@ -101,7 +103,7 @@ export default function InvoiceDetailScreen() {
     return (
       <View style={styles.loadingContainer}>
         <Stack.Screen options={{ title: t('invoices.invoice') }} />
-        <ActivityIndicator size="large" color="#1e40af" />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     )
   }
@@ -261,10 +263,10 @@ export default function InvoiceDetailScreen() {
   )
 }
 
-const styles = StyleSheet.create({
+const createStyles = (c: Colors) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: c.bgSecondary,
   },
   content: {
     padding: 16,
@@ -274,11 +276,11 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: c.bgSecondary,
   },
   errorText: {
     fontSize: 16,
-    color: '#64748b',
+    color: c.textSecondary,
     marginTop: 16,
   },
   header: {
@@ -287,7 +289,7 @@ const styles = StyleSheet.create({
   invoiceNumber: {
     fontSize: 24,
     fontWeight: '700',
-    color: '#0f172a',
+    color: c.text,
     marginBottom: 8,
   },
   headerBadges: {
@@ -304,7 +306,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   unsyncedBadge: {
-    backgroundColor: '#fef3c7',
+    backgroundColor: c.badge,
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 8,
@@ -312,17 +314,17 @@ const styles = StyleSheet.create({
   unsyncedBadgeText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#b45309',
+    color: c.badgeText,
   },
   syncErrorContainer: {
     marginTop: 12,
-    backgroundColor: '#fef2f2',
+    backgroundColor: c.dangerBg,
     borderRadius: 8,
     padding: 12,
   },
   syncErrorText: {
     fontSize: 13,
-    color: '#dc2626',
+    color: c.danger,
   },
   section: {
     marginBottom: 20,
@@ -330,13 +332,13 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#64748b',
+    color: c.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 8,
   },
   infoCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: c.card,
     borderRadius: 12,
     padding: 16,
     shadowColor: '#000',
@@ -351,16 +353,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    borderBottomColor: c.borderLight,
   },
   infoLabel: {
     fontSize: 14,
-    color: '#64748b',
+    color: c.textSecondary,
   },
   infoValue: {
     fontSize: 14,
     fontWeight: '500',
-    color: '#0f172a',
+    color: c.text,
     flex: 1,
     textAlign: 'right',
     marginLeft: 16,
@@ -371,7 +373,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    borderBottomColor: c.borderLight,
   },
   lastItemRow: {
     borderBottomWidth: 0,
@@ -383,46 +385,46 @@ const styles = StyleSheet.create({
   itemName: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#0f172a',
+    color: c.text,
     marginBottom: 2,
   },
   itemDetails: {
     fontSize: 13,
-    color: '#94a3b8',
+    color: c.textMuted,
   },
   itemTotal: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#334155',
+    color: c.text,
   },
   totalRow: {
     borderBottomWidth: 0,
     paddingTop: 12,
     marginTop: 4,
     borderTopWidth: 2,
-    borderTopColor: '#e2e8f0',
+    borderTopColor: c.border,
   },
   totalLabel: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0f172a',
+    color: c.text,
   },
   totalValue: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#1e40af',
+    color: c.primary,
   },
   discountText: {
-    color: '#dc2626',
+    color: c.danger,
   },
   notesText: {
     fontSize: 14,
-    color: '#334155',
+    color: c.text,
     lineHeight: 22,
   },
   noDataText: {
     fontSize: 14,
-    color: '#94a3b8',
+    color: c.textMuted,
     fontStyle: 'italic',
     paddingVertical: 4,
   },

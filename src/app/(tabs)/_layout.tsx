@@ -1,21 +1,26 @@
+import { useMemo } from 'react'
 import { Tabs } from 'expo-router'
 import { StyleSheet } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useTranslation } from '@/i18n'
+import { useTheme } from '@/theme'
+import type { Colors } from '@/theme'
 
 export default function TabLayout() {
   const { t } = useTranslation()
+  const { colors } = useTheme()
+  const styles = useMemo(() => createStyles(colors), [colors])
 
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: '#1e40af',
-        tabBarInactiveTintColor: '#94a3b8',
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.statusInactive,
         tabBarLabelStyle: styles.tabLabel,
         tabBarStyle: styles.tabBar,
         headerStyle: styles.header,
         headerTitleStyle: styles.headerTitle,
-        headerTintColor: '#0f172a',
+        headerTintColor: colors.text,
       }}
     >
       <Tabs.Screen
@@ -62,25 +67,26 @@ export default function TabLayout() {
   )
 }
 
-const styles = StyleSheet.create({
-  tabBar: {
-    backgroundColor: '#ffffff',
-    borderTopColor: '#e2e8f0',
-    paddingTop: 4,
-  },
-  tabLabel: {
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  header: {
-    backgroundColor: '#ffffff',
-    shadowColor: 'transparent',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
-  },
-  headerTitle: {
-    fontWeight: '700',
-    fontSize: 18,
-    color: '#0f172a',
-  },
-})
+const createStyles = (c: Colors) =>
+  StyleSheet.create({
+    tabBar: {
+      backgroundColor: c.bg,
+      borderTopColor: c.border,
+      paddingTop: 4,
+    },
+    tabLabel: {
+      fontSize: 11,
+      fontWeight: '500',
+    },
+    header: {
+      backgroundColor: c.bg,
+      shadowColor: 'transparent',
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+    },
+    headerTitle: {
+      fontWeight: '700',
+      fontSize: 18,
+      color: c.text,
+    },
+  })

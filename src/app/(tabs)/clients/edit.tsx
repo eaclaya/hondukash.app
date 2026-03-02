@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import {
   View,
   Text,
@@ -15,6 +15,10 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { database } from '@/db'
 import { useTranslation } from '@/i18n'
 import { useConfigStore } from '@/stores/config'
+import { useNetworkStatus } from '@/hooks/useNetworkStatus'
+import { showToast } from '@/components/Toast'
+import { useTheme } from '@/theme'
+import type { Colors } from '@/theme'
 import type Client from '@/db/models/Client'
 import type PriceList from '@/db/models/PriceList'
 
@@ -23,6 +27,9 @@ export default function EditClientScreen() {
   const router = useRouter()
   const { t } = useTranslation()
   const { config } = useConfigStore()
+  const { isConnected } = useNetworkStatus()
+  const { colors } = useTheme()
+  const styles = useMemo(() => createStyles(colors), [colors])
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [client, setClient] = useState<Client | null>(null)
@@ -131,6 +138,9 @@ export default function EditClientScreen() {
         })
       })
 
+      if (!isConnected) {
+        showToast(t('common.savedOffline'), 'info')
+      }
       router.back()
     } catch (error) {
       console.error('Failed to update client:', error)
@@ -144,7 +154,7 @@ export default function EditClientScreen() {
     return (
       <View style={styles.loadingContainer}>
         <Stack.Screen options={{ title: t('clients.editClient') }} />
-        <ActivityIndicator size="large" color="#1e40af" />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     )
   }
@@ -169,7 +179,7 @@ export default function EditClientScreen() {
           <TextInput
             style={styles.input}
             placeholder={t('clients.namePlaceholder')}
-            placeholderTextColor="#94a3b8"
+            placeholderTextColor={colors.placeholder}
             value={name}
             onChangeText={setName}
             autoCapitalize="words"
@@ -211,7 +221,7 @@ export default function EditClientScreen() {
           <TextInput
             style={styles.input}
             placeholder={t('clients.taxIdPlaceholder')}
-            placeholderTextColor="#94a3b8"
+            placeholderTextColor={colors.placeholder}
             value={taxId}
             onChangeText={setTaxId}
             autoCapitalize="none"
@@ -225,7 +235,7 @@ export default function EditClientScreen() {
           <TextInput
             style={styles.input}
             placeholder={t('clients.emailPlaceholder')}
-            placeholderTextColor="#94a3b8"
+            placeholderTextColor={colors.placeholder}
             value={email}
             onChangeText={setEmail}
             autoCapitalize="none"
@@ -242,7 +252,7 @@ export default function EditClientScreen() {
           <TextInput
             style={styles.input}
             placeholder={t('clients.phonePlaceholder')}
-            placeholderTextColor="#94a3b8"
+            placeholderTextColor={colors.placeholder}
             value={phone}
             onChangeText={setPhone}
             keyboardType="phone-pad"
@@ -362,7 +372,7 @@ export default function EditClientScreen() {
           <TextInput
             style={styles.input}
             placeholder={t('clients.streetPlaceholder')}
-            placeholderTextColor="#94a3b8"
+            placeholderTextColor={colors.placeholder}
             value={street}
             onChangeText={setStreet}
             autoCapitalize="words"
@@ -377,7 +387,7 @@ export default function EditClientScreen() {
             <TextInput
               style={styles.input}
               placeholder={t('clients.cityPlaceholder')}
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.placeholder}
               value={city}
               onChangeText={setCity}
               autoCapitalize="words"
@@ -390,7 +400,7 @@ export default function EditClientScreen() {
             <TextInput
               style={styles.input}
               placeholder={t('clients.departmentPlaceholder')}
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.placeholder}
               value={state}
               onChangeText={setState}
               autoCapitalize="words"
@@ -418,128 +428,129 @@ export default function EditClientScreen() {
   )
 }
 
-const styles = StyleSheet.create({
-  flexFull: {
-    flex: 1,
-  },
-  container: {
-    flex: 1,
-    backgroundColor: '#f8fafc',
-  },
-  content: {
-    padding: 16,
-    paddingBottom: 40,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#f8fafc',
-  },
-  fieldGroup: {
-    marginBottom: 16,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#334155',
-    marginBottom: 6,
-  },
-  required: {
-    color: '#dc2626',
-  },
-  input: {
-    backgroundColor: '#ffffff',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: '#0f172a',
-  },
-  typeSelector: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  typeOption: {
-    flex: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    alignItems: 'center',
-  },
-  typeOptionActive: {
-    backgroundColor: '#1e40af',
-    borderColor: '#1e40af',
-  },
-  typeOptionText: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#64748b',
-  },
-  typeOptionTextActive: {
-    color: '#ffffff',
-  },
-  pickerScroll: {
-    marginTop: 8,
-  },
-  pickerRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  pickerChip: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  pickerChipActive: {
-    backgroundColor: '#1e40af',
-    borderColor: '#1e40af',
-  },
-  pickerChipText: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#64748b',
-  },
-  pickerChipTextActive: {
-    color: '#ffffff',
-  },
-  sectionHeader: {
-    marginTop: 8,
-    marginBottom: 16,
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: '#e2e8f0',
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#0f172a',
-  },
-  rowFields: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  saveButton: {
-    backgroundColor: '#1e40af',
-    borderRadius: 12,
-    paddingVertical: 16,
-    alignItems: 'center',
-    marginTop: 16,
-  },
-  saveButtonDisabled: {
-    opacity: 0.5,
-  },
-  saveButtonText: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-})
+const createStyles = (c: Colors) =>
+  StyleSheet.create({
+    flexFull: {
+      flex: 1,
+    },
+    container: {
+      flex: 1,
+      backgroundColor: c.bgSecondary,
+    },
+    content: {
+      padding: 16,
+      paddingBottom: 40,
+    },
+    loadingContainer: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: c.bgSecondary,
+    },
+    fieldGroup: {
+      marginBottom: 16,
+    },
+    label: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: c.textSecondary,
+      marginBottom: 6,
+    },
+    required: {
+      color: c.danger,
+    },
+    input: {
+      backgroundColor: c.card,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: c.border,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      fontSize: 15,
+      color: c.text,
+    },
+    typeSelector: {
+      flexDirection: 'row',
+      gap: 8,
+    },
+    typeOption: {
+      flex: 1,
+      paddingVertical: 12,
+      paddingHorizontal: 12,
+      borderRadius: 10,
+      backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: c.border,
+      alignItems: 'center',
+    },
+    typeOptionActive: {
+      backgroundColor: c.primary,
+      borderColor: c.primary,
+    },
+    typeOptionText: {
+      fontSize: 14,
+      fontWeight: '500',
+      color: c.textSecondary,
+    },
+    typeOptionTextActive: {
+      color: c.primaryText,
+    },
+    pickerScroll: {
+      marginTop: 8,
+    },
+    pickerRow: {
+      flexDirection: 'row',
+      gap: 8,
+    },
+    pickerChip: {
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      borderRadius: 10,
+      backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    pickerChipActive: {
+      backgroundColor: c.primary,
+      borderColor: c.primary,
+    },
+    pickerChipText: {
+      fontSize: 14,
+      fontWeight: '500',
+      color: c.textSecondary,
+    },
+    pickerChipTextActive: {
+      color: c.primaryText,
+    },
+    sectionHeader: {
+      marginTop: 8,
+      marginBottom: 16,
+      paddingTop: 16,
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+    },
+    sectionTitle: {
+      fontSize: 16,
+      fontWeight: '600',
+      color: c.text,
+    },
+    rowFields: {
+      flexDirection: 'row',
+      gap: 12,
+    },
+    saveButton: {
+      backgroundColor: c.primary,
+      borderRadius: 12,
+      paddingVertical: 16,
+      alignItems: 'center',
+      marginTop: 16,
+    },
+    saveButtonDisabled: {
+      opacity: 0.5,
+    },
+    saveButtonText: {
+      color: c.primaryText,
+      fontSize: 16,
+      fontWeight: '600',
+    },
+  })

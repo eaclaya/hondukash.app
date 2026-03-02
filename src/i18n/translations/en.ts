@@ -17,6 +17,7 @@ const en: Translations = {
     offline: 'Offline',
     remove: 'Remove',
     discard: 'Discard',
+    savedOffline: 'Saved locally, will sync once you have internet connection',
   },
 
   status: {
@@ -248,6 +249,10 @@ const en: Translations = {
     language: 'Language',
     spanish: 'Español',
     english: 'English',
+    theme: 'Theme',
+    system: 'System',
+    light: 'Light',
+    dark: 'Dark',
   },
 
   createInvoice: {

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import {
   View,
   Text,
@@ -11,6 +11,8 @@ import {
 import { useRouter } from 'expo-router'
 import { useAuthStore } from '@/stores/auth'
 import { useTranslation } from '@/i18n'
+import { useTheme } from '@/theme'
+import type { Colors } from '@/theme'
 
 export default function TenantSelectScreen() {
   const [businessCode, setBusinessCode] = useState('')
@@ -18,6 +20,8 @@ export default function TenantSelectScreen() {
   const { setTenantCode } = useAuthStore()
   const router = useRouter()
   const { t } = useTranslation()
+  const { colors } = useTheme()
+  const styles = useMemo(() => createStyles(colors), [colors])
 
   const handleContinue = () => {
     const code = businessCode.trim().toLowerCase()
@@ -55,6 +59,7 @@ export default function TenantSelectScreen() {
               setError(null)
             }}
             placeholder={t('auth.businessCodePlaceholder')}
+            placeholderTextColor={colors.placeholder}
             autoCapitalize="none"
             autoCorrect={false}
             returnKeyType="go"
@@ -78,79 +83,80 @@ export default function TenantSelectScreen() {
   )
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f8fafc',
-  },
-  content: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-  },
-  header: {
-    alignItems: 'center',
-    marginBottom: 48,
-  },
-  logo: {
-    fontSize: 36,
-    fontWeight: '700',
-    color: '#1e40af',
-  },
-  subtitle: {
-    fontSize: 16,
-    color: '#64748b',
-    marginTop: 4,
-  },
-  form: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    padding: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#334155',
-    marginBottom: 8,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    fontSize: 16,
-    color: '#0f172a',
-    backgroundColor: '#f8fafc',
-  },
-  inputError: {
-    borderColor: '#ef4444',
-  },
-  error: {
-    color: '#ef4444',
-    fontSize: 13,
-    marginTop: 6,
-  },
-  hint: {
-    color: '#94a3b8',
-    fontSize: 13,
-    marginTop: 8,
-    marginBottom: 24,
-  },
-  button: {
-    backgroundColor: '#1e40af',
-    borderRadius: 10,
-    paddingVertical: 16,
-    alignItems: 'center',
-  },
-  buttonText: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-})
+const createStyles = (c: Colors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: c.bgSecondary,
+    },
+    content: {
+      flex: 1,
+      justifyContent: 'center',
+      paddingHorizontal: 24,
+    },
+    header: {
+      alignItems: 'center',
+      marginBottom: 48,
+    },
+    logo: {
+      fontSize: 36,
+      fontWeight: '700',
+      color: c.primary,
+    },
+    subtitle: {
+      fontSize: 16,
+      color: c.textSecondary,
+      marginTop: 4,
+    },
+    form: {
+      backgroundColor: c.card,
+      borderRadius: 16,
+      padding: 24,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.05,
+      shadowRadius: 8,
+      elevation: 2,
+    },
+    label: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: c.textSecondary,
+      marginBottom: 8,
+    },
+    input: {
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 10,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      fontSize: 16,
+      color: c.text,
+      backgroundColor: c.bgSecondary,
+    },
+    inputError: {
+      borderColor: c.danger,
+    },
+    error: {
+      color: c.danger,
+      fontSize: 13,
+      marginTop: 6,
+    },
+    hint: {
+      color: c.textMuted,
+      fontSize: 13,
+      marginTop: 8,
+      marginBottom: 24,
+    },
+    button: {
+      backgroundColor: c.primary,
+      borderRadius: 10,
+      paddingVertical: 16,
+      alignItems: 'center',
+    },
+    buttonText: {
+      color: c.primaryText,
+      fontSize: 16,
+      fontWeight: '600',
+    },
+  })
