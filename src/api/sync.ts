@@ -1,44 +1,90 @@
 import apiClient from './client'
-import type { PullResponse, PushResponse } from '@/shared/types'
+import type { PushEntityResult } from '@/shared/types'
 
 /**
- * Bootstrap: Full data download for the user's store.
+ * Shape returned by each sync endpoint.
+ * API returns WDB-compatible changes wrapped with pagination.
  */
-export async function bootstrap(storeId: string): Promise<PullResponse> {
-  const response = await apiClient.get<PullResponse>('/api/mobile/sync/bootstrap', {
-    params: { store_id: storeId },
-  })
+export interface SyncEndpointResponse {
+  changes: Record<string, { created: any[]; updated: any[]; deleted: string[] }>
+  timestamp: number
+  pagination: {
+    has_more: boolean
+    next_cursor: string | null
+    count: number
+  }
+}
+
+/**
+ * Fetch a single page from a sync endpoint.
+ * Auth token is injected by the axios interceptor.
+ */
+export async function fetchSyncPage(
+  endpoint: string,
+  storeId: string,
+  since: number | null,
+  cursor: string | null,
+): Promise<SyncEndpointResponse> {
+  const params: Record<string, any> = { store_id: storeId }
+  if (since !== null) params.since = since
+  if (cursor) params.cursor = cursor
+
+  const response = await apiClient.get<SyncEndpointResponse>(
+    `/api/v1/sync/${endpoint}`,
+    { params }
+  )
+
   return response.data
 }
 
 /**
- * Pull: Get changes since last sync timestamp.
+ * Push created/updated clients to server.
  */
-export async function pull(
+export async function pushClients(
   storeId: string,
-  lastPulledAt: number
-): Promise<PullResponse> {
-  const response = await apiClient.get<PullResponse>('/api/mobile/sync/pull', {
-    params: {
+  changes: { created: any[]; updated: any[]; deleted: string[] }
+): Promise<PushEntityResult> {
+  const response = await apiClient.post<PushEntityResult>(
+    '/api/v1/sync/clients',
+    { store_id: storeId, changes }
+  )
+  return response.data
+}
+
+/**
+ * Push invoices with their items to server.
+ */
+export async function pushInvoices(
+  storeId: string,
+  changes: { created: any[]; updated: any[]; deleted: string[] },
+  clientIdMappings: Record<string, string>
+): Promise<PushEntityResult> {
+  const response = await apiClient.post<PushEntityResult>(
+    '/api/v1/sync/invoices',
+    {
       store_id: storeId,
-      last_pulled_at: lastPulledAt,
-    },
-  })
+      changes,
+      client_id_mappings: clientIdMappings,
+    }
+  )
   return response.data
 }
 
 /**
- * Push: Send local changes to server.
+ * Push quotes with their items to server.
  */
-export async function push(
+export async function pushQuotes(
   storeId: string,
-  changes: Record<string, any>,
-  lastPulledAt: number
-): Promise<PushResponse> {
-  const response = await apiClient.post<PushResponse>('/api/mobile/sync/push', {
-    changes,
-    store_id: storeId,
-    last_pulled_at: lastPulledAt,
-  })
+  changes: { created: any[]; updated: any[]; deleted: string[] },
+  clientIdMappings: Record<string, string>
+): Promise<PushEntityResult> {
+  const response = await apiClient.post<PushEntityResult>(
+    '/api/v1/sync/quotes',
+    {
+      store_id: storeId,
+      changes,
+      client_id_mappings: clientIdMappings,
+    }
+  )
   return response.data
 }

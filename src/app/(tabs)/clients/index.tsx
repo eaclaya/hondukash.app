@@ -81,7 +81,7 @@ export default function ClientsScreen() {
               <Text style={styles.clientName} numberOfLines={1}>
                 {item.name}
               </Text>
-              {!item.isSynced && (
+              {item.isLocal && (
                 <View style={styles.unsyncedDot} />
               )}
             </View>

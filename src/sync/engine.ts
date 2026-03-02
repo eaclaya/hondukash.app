@@ -1,9 +1,23 @@
-import { synchronize } from '@nozbe/watermelondb/sync'
+import { synchronize, type SyncLog } from '@nozbe/watermelondb/sync'
 import { database } from '@/db'
 import { pullChanges } from './pull'
 import { pushChanges } from './push'
 import { useSyncStore } from '@/stores/sync'
 import { useAuthStore } from '@/stores/auth'
+import { getAuthToken } from '@/api/client'
+
+/**
+ * Force a full re-sync by resetting WDB and sync state, then bootstrapping.
+ */
+export async function forceFullResync(): Promise<void> {
+  useSyncStore.getState().reset()
+
+  await database.write(async () => {
+    await database.unsafeResetDatabase()
+  })
+
+  await runBootstrapSync()
+}
 
 /**
  * Run a full sync cycle using WatermelonDB's synchronize().
@@ -22,17 +36,24 @@ export async function runSync(): Promise<void> {
   try {
     syncStore.setSyncing('pulling')
 
+    const log: SyncLog = {}
     await synchronize({
       database,
+      sendCreatedAsUpdated: true,
       pullChanges: async ({ lastPulledAt }) => {
-        return pullChanges(storeId, lastPulledAt)
+        if (__DEV__) console.log('[sync] pullChanges lastPulledAt:', lastPulledAt)
+        return pullChanges(storeId, lastPulledAt ?? null)
       },
-      pushChanges: async ({ changes, lastPulledAt }) => {
+      pushChanges: async ({ changes }) => {
         syncStore.setSyncing('pushing')
-        await pushChanges(storeId, changes, lastPulledAt)
+        await pushChanges(storeId, changes)
       },
-      migrationsEnabledAtVersion: 1,
+      log,
     })
+
+    if (__DEV__) {
+      console.log('[sync] Done — remote:', log.remoteChangeCount, 'local:', log.localChangeCount)
+    }
 
     const timestamp = Math.floor(Date.now() / 1000)
     syncStore.setSyncSuccess(timestamp)
@@ -58,17 +79,23 @@ export async function runBootstrapSync(): Promise<void> {
   try {
     syncStore.setSyncing('pulling')
 
+    const log: SyncLog = {}
     await synchronize({
       database,
+      sendCreatedAsUpdated: true,
       pullChanges: async () => {
-        // For bootstrap, pass lastPulledAt = null to get all data
+        if (__DEV__) console.log('[sync:bootstrap] pullChanges (fresh, since=null)')
         return pullChanges(storeId, null)
       },
       pushChanges: async () => {
         // No push on bootstrap
       },
-      migrationsEnabledAtVersion: 1,
+      log,
     })
+
+    if (__DEV__) {
+      console.log('[sync:bootstrap] Done — remote:', log.remoteChangeCount)
+    }
 
     const timestamp = Math.floor(Date.now() / 1000)
     syncStore.setSyncSuccess(timestamp)

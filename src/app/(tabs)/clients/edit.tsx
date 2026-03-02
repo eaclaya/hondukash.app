@@ -14,12 +14,15 @@ import {
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { database } from '@/db'
 import { useTranslation } from '@/i18n'
+import { useConfigStore } from '@/stores/config'
 import type Client from '@/db/models/Client'
+import type PriceList from '@/db/models/PriceList'
 
 export default function EditClientScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
   const { t } = useTranslation()
+  const { config } = useConfigStore()
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [client, setClient] = useState<Client | null>(null)
@@ -32,12 +35,24 @@ export default function EditClientScreen() {
   const [street, setStreet] = useState('')
   const [city, setCity] = useState('')
   const [state, setState] = useState('')
+  const [salesmanId, setSalesmanId] = useState<string | null>(null)
+  const [priceListId, setPriceListId] = useState<string | null>(null)
+  const [priceLists, setPriceLists] = useState<PriceList[]>([])
 
   const CLIENT_TYPES = [
     { value: 'individual', label: t('clientTypes.individual') },
     { value: 'company', label: t('clientTypes.company') },
     { value: 'contact', label: t('clientTypes.contact') },
   ]
+
+  useEffect(() => {
+    database
+      .get<PriceList>('price_lists')
+      .query()
+      .fetch()
+      .then(setPriceLists)
+      .catch(() => {})
+  }, [])
 
   useEffect(() => {
     if (!id) return
@@ -55,6 +70,8 @@ export default function EditClientScreen() {
         setTaxId(record.taxId || '')
         setEmail(record.email || '')
         setPhone(record.phone || '')
+        setSalesmanId(record.salesmanId)
+        setPriceListId(record.priceListId)
 
         if (record.addressJson) {
           try {
@@ -108,7 +125,9 @@ export default function EditClientScreen() {
             Object.keys(addressObj).length > 0
               ? JSON.stringify(addressObj)
               : null
-          c.isSynced = false
+          c.salesmanId = salesmanId
+          c.priceListId = priceListId
+          c.isLocal = true
         })
       })
 
@@ -232,6 +251,106 @@ export default function EditClientScreen() {
             accessibilityLabel={t('clients.phone')}
           />
         </View>
+
+        {/* Salesman Selector */}
+        {config?.salesman?.enabled && config.salesman.salesmen?.length > 0 && (
+          <View style={styles.fieldGroup}>
+            <Text style={styles.label}>{t('clients.salesman')}</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.pickerScroll}>
+              <View style={styles.pickerRow}>
+                <TouchableOpacity
+                  style={[
+                    styles.pickerChip,
+                    salesmanId === null && styles.pickerChipActive,
+                  ]}
+                  onPress={() => setSalesmanId(null)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: salesmanId === null }}
+                >
+                  <Text
+                    style={[
+                      styles.pickerChipText,
+                      salesmanId === null && styles.pickerChipTextActive,
+                    ]}
+                  >
+                    {t('clients.noSalesman')}
+                  </Text>
+                </TouchableOpacity>
+                {config.salesman.salesmen.map((s) => (
+                  <TouchableOpacity
+                    key={s.id}
+                    style={[
+                      styles.pickerChip,
+                      salesmanId === s.id && styles.pickerChipActive,
+                    ]}
+                    onPress={() => setSalesmanId(s.id)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: salesmanId === s.id }}
+                  >
+                    <Text
+                      style={[
+                        styles.pickerChipText,
+                        salesmanId === s.id && styles.pickerChipTextActive,
+                      ]}
+                    >
+                      {s.name}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </ScrollView>
+          </View>
+        )}
+
+        {/* Price List Selector */}
+        {priceLists.length > 0 && (
+          <View style={styles.fieldGroup}>
+            <Text style={styles.label}>{t('clients.priceList')}</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.pickerScroll}>
+              <View style={styles.pickerRow}>
+                <TouchableOpacity
+                  style={[
+                    styles.pickerChip,
+                    priceListId === null && styles.pickerChipActive,
+                  ]}
+                  onPress={() => setPriceListId(null)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: priceListId === null }}
+                >
+                  <Text
+                    style={[
+                      styles.pickerChipText,
+                      priceListId === null && styles.pickerChipTextActive,
+                    ]}
+                  >
+                    {t('clients.noPriceList')}
+                  </Text>
+                </TouchableOpacity>
+                {priceLists.map((pl) => (
+                  <TouchableOpacity
+                    key={pl.id}
+                    style={[
+                      styles.pickerChip,
+                      priceListId === pl.id && styles.pickerChipActive,
+                    ]}
+                    onPress={() => setPriceListId(pl.id)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: priceListId === pl.id }}
+                  >
+                    <Text
+                      style={[
+                        styles.pickerChipText,
+                        priceListId === pl.id && styles.pickerChipTextActive,
+                      ]}
+                    >
+                      {pl.name}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </ScrollView>
+          </View>
+        )}
 
         {/* Address Section */}
         <View style={styles.sectionHeader}>
@@ -363,6 +482,33 @@ const styles = StyleSheet.create({
     color: '#64748b',
   },
   typeOptionTextActive: {
+    color: '#ffffff',
+  },
+  pickerScroll: {
+    marginTop: 8,
+  },
+  pickerRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  pickerChip: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  pickerChipActive: {
+    backgroundColor: '#1e40af',
+    borderColor: '#1e40af',
+  },
+  pickerChipText: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#64748b',
+  },
+  pickerChipTextActive: {
     color: '#ffffff',
   },
   sectionHeader: {

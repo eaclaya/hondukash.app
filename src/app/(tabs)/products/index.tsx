@@ -12,14 +12,17 @@ import { Stack, useRouter } from 'expo-router'
 import { database } from '@/db'
 import { Q } from '@nozbe/watermelondb'
 import { formatCurrency } from '@/shared/utils'
+import { calculateTaxAmount } from '@/shared/utils/calculations'
 import { useTranslation } from '@/i18n'
 import type Product from '@/db/models/Product'
+import type TaxRate from '@/db/models/TaxRate'
 
 export default function ProductsScreen() {
   const router = useRouter()
   const { t } = useTranslation()
   const [products, setProducts] = useState<Product[]>([])
   const [categories, setCategories] = useState<any[]>([])
+  const [taxRateMap, setTaxRateMap] = useState<Record<string, TaxRate>>({})
   const [search, setSearch] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -40,9 +43,22 @@ export default function ProductsScreen() {
       .observe()
       .subscribe(setCategories)
 
+    const taxRateSub = database
+      .get<TaxRate>('tax_rates')
+      .query()
+      .observe()
+      .subscribe((rates) => {
+        const map: Record<string, TaxRate> = {}
+        for (const rate of rates) {
+          map[rate.id] = rate
+        }
+        setTaxRateMap(map)
+      })
+
     return () => {
       productSub.unsubscribe()
       categorySub.unsubscribe()
+      taxRateSub.unsubscribe()
     }
   }, [])
 
@@ -72,6 +88,19 @@ export default function ProductsScreen() {
     return cat ? cat.name : null
   }
 
+  const getSalePrice = (item: Product): number => {
+    const tr = item.taxRateId ? taxRateMap[item.taxRateId] : null
+    if (!tr) return item.basePrice
+    const tax = calculateTaxAmount(
+      1,
+      item.basePrice,
+      0,
+      tr.taxRate,
+      (tr.calculationType as 'percentage' | 'fixed') || 'percentage'
+    )
+    return Math.round((item.basePrice + tax) * 100) / 100
+  }
+
   const renderProduct = ({ item }: { item: Product }) => (
     <TouchableOpacity
       style={styles.card}
@@ -95,7 +124,7 @@ export default function ProductsScreen() {
         <Text style={styles.category}>{getCategoryName(item.categoryId)}</Text>
       )}
       <View style={styles.cardFooter}>
-        <Text style={styles.price}>{formatCurrency(item.basePrice)}</Text>
+        <Text style={styles.price}>{formatCurrency(getSalePrice(item))}</Text>
         {!item.isService && (
           <Text style={styles.stock}>{t('products.inStock')}</Text>
         )}

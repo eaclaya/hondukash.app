@@ -65,6 +65,19 @@ const es = {
     signOutConfirm: '¿Está seguro que desea cerrar sesión?',
   },
 
+  qrScan: {
+    title: 'Escanear QR',
+    instruction: 'Escanee el código QR desde el panel web de su empresa',
+    manualLogin: 'Iniciar sesión manualmente',
+    permissionTitle: 'Permiso de Cámara',
+    permissionMessage: 'Necesitamos acceso a la cámara para escanear el código QR.',
+    grantPermission: 'Permitir Cámara',
+    invalidQR: 'Código QR inválido. Asegúrese de escanear el código correcto del panel web.',
+    scanFailed: 'Error al procesar el código QR. Intente de nuevo.',
+    processing: 'Procesando...',
+    tryAgain: 'Intentar de Nuevo',
+  },
+
   home: {
     greeting: 'Hola, {name}',
     lastSync: 'Última sync: {time}',
@@ -152,6 +165,13 @@ const es = {
     createFailed: 'Error al crear el cliente. Intente de nuevo.',
     updateFailed: 'Error al actualizar el cliente. Intente de nuevo.',
     loadFailed: 'Error al cargar datos del cliente.',
+    assignment: 'Asignación',
+    salesman: 'Vendedor',
+    priceList: 'Lista de Precios',
+    noSalesman: 'No asignado',
+    noPriceList: 'Por defecto',
+    selectSalesman: 'Seleccionar Vendedor',
+    selectPriceList: 'Seleccionar Lista de Precios',
   },
 
   products: {
@@ -185,6 +205,9 @@ const es = {
     uncategorized: 'Sin categoría',
     taxRate: 'Tasa de Impuesto',
     none: 'Ninguno',
+    salePrice: 'Precio de Venta',
+    listPrices: 'Precios de Lista',
+    noListPrices: 'Sin precios de lista configurados',
   },
 
   settings: {

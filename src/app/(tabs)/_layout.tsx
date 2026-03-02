@@ -1,5 +1,6 @@
 import { Tabs } from 'expo-router'
-import { Text, StyleSheet } from 'react-native'
+import { StyleSheet } from 'react-native'
+import { Ionicons } from '@expo/vector-icons'
 import { useTranslation } from '@/i18n'
 
 export default function TabLayout() {
@@ -21,7 +22,7 @@ export default function TabLayout() {
         name="index"
         options={{
           title: t('tabs.home'),
-          tabBarIcon: ({ color }) => <Text style={[styles.icon, { color }]}>H</Text>,
+          tabBarIcon: ({ color, size }) => <Ionicons name="home-outline" size={size} color={color} />,
           headerTitle: 'HonduKash',
         }}
       />
@@ -29,7 +30,7 @@ export default function TabLayout() {
         name="invoices"
         options={{
           title: t('tabs.invoices'),
-          tabBarIcon: ({ color }) => <Text style={[styles.icon, { color }]}>F</Text>,
+          tabBarIcon: ({ color, size }) => <Ionicons name="document-text-outline" size={size} color={color} />,
           headerShown: false,
         }}
       />
@@ -37,7 +38,7 @@ export default function TabLayout() {
         name="clients"
         options={{
           title: t('tabs.clients'),
-          tabBarIcon: ({ color }) => <Text style={[styles.icon, { color }]}>C</Text>,
+          tabBarIcon: ({ color, size }) => <Ionicons name="people-outline" size={size} color={color} />,
           headerShown: false,
         }}
       />
@@ -45,7 +46,7 @@ export default function TabLayout() {
         name="products"
         options={{
           title: t('tabs.products'),
-          tabBarIcon: ({ color }) => <Text style={[styles.icon, { color }]}>P</Text>,
+          tabBarIcon: ({ color, size }) => <Ionicons name="cube-outline" size={size} color={color} />,
           headerShown: false,
         }}
       />
@@ -53,7 +54,7 @@ export default function TabLayout() {
         name="settings"
         options={{
           title: t('tabs.settings'),
-          tabBarIcon: ({ color }) => <Text style={[styles.icon, { color }]}>S</Text>,
+          tabBarIcon: ({ color, size }) => <Ionicons name="settings-outline" size={size} color={color} />,
           headerShown: false,
         }}
       />
@@ -66,7 +67,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderTopColor: '#e2e8f0',
     paddingTop: 4,
-    height: 56,
   },
   tabLabel: {
     fontSize: 11,
@@ -82,9 +82,5 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 18,
     color: '#0f172a',
-  },
-  icon: {
-    fontSize: 20,
-    fontWeight: '700',
   },
 })

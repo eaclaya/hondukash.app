@@ -1,11 +1,13 @@
 import { Model } from '@nozbe/watermelondb'
-import { field, text, children } from '@nozbe/watermelondb/decorators'
+import { field, text, children, relation } from '@nozbe/watermelondb/decorators'
 
 export default class Client extends Model {
   static table = 'clients'
 
   static associations = {
     invoices: { type: 'has_many' as const, foreignKey: 'client_id' },
+    quotes: { type: 'has_many' as const, foreignKey: 'client_id' },
+    price_lists: { type: 'belongs_to' as const, key: 'price_list_id' },
   }
 
   @field('server_id') serverId!: string | null
@@ -16,7 +18,12 @@ export default class Client extends Model {
   @field('phone') phone!: string | null
   @field('address_json') addressJson!: string | null
   @field('balance') balance!: number
-  @field('is_synced') isSynced!: boolean
+  @field('is_active') isActive!: boolean
+  @field('is_local') isLocal!: boolean
+  @field('salesman_id') salesmanId!: string | null
+  @field('price_list_id') priceListId!: string | null
 
   @children('invoices') invoices!: any
+  @children('quotes') quotes!: any
+  @relation('price_lists', 'price_list_id') priceList!: any
 }

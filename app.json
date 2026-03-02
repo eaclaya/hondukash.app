@@ -23,14 +23,30 @@
         "backgroundColor": "#1e40af"
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.hondukash.mobile"
+      "package": "com.hondukash.mobile",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-router",
-      "expo-secure-store"
-    ]
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Permite acceso a la cámara para escanear código QR de inicio de sesión."
+        }
+      ]
+    ],
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "189c02e5-db4b-4f98-9f49-71df7437cf43"
+      }
+    }
   }
 }

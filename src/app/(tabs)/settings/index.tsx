@@ -219,6 +219,7 @@ export default function SettingsScreen() {
         </TouchableOpacity>
       </View>
 
+
       {/* Danger Zone */}
       <Text style={[styles.sectionTitle, styles.dangerTitle]}>{t('settings.dangerZone')}</Text>
       <View style={styles.dangerCard}>

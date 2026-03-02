@@ -17,12 +17,14 @@ import { database } from '@/db'
 import { Q } from '@nozbe/watermelondb'
 import { useInvoiceDraftStore } from '@/stores/invoice-draft'
 import { useAuthStore } from '@/stores/auth'
-import { formatCurrency, toISODate, calculateTax, calculateLineTotal } from '@/shared/utils'
+import { formatCurrency, toISODate, calculateTaxAmount, calculateLineTotal } from '@/shared/utils'
+import { resolveProductPrice } from '@/shared/utils/calculations'
 import { useTranslation } from '@/i18n'
 import type Client from '@/db/models/Client'
 import type Product from '@/db/models/Product'
 import type ProductStore from '@/db/models/ProductStore'
 import type TaxRate from '@/db/models/TaxRate'
+import type PriceListProduct from '@/db/models/PriceListProduct'
 import type Invoice from '@/db/models/Invoice'
 import type InvoiceItem from '@/db/models/InvoiceItem'
 
@@ -166,7 +168,7 @@ function SelectClientStep() {
   }, [clients, search])
 
   const handleSelect = (client: Client) => {
-    draft.setClient(client.id, client.name)
+    draft.setClient(client.id, client.name, client.priceListId, client.salesmanId)
     draft.nextStep()
   }
 
@@ -259,6 +261,7 @@ function AddProductsStep() {
   const [products, setProducts] = useState<Product[]>([])
   const [productStores, setProductStores] = useState<ProductStore[]>([])
   const [taxRates, setTaxRates] = useState<TaxRate[]>([])
+  const [priceListProducts, setPriceListProducts] = useState<PriceListProduct[]>([])
   const [search, setSearch] = useState('')
   const [qtyModalVisible, setQtyModalVisible] = useState(false)
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
@@ -291,15 +294,60 @@ function AddProductsStep() {
     }
   }, [])
 
+  // Load price list products when we have a client with a price list
+  useEffect(() => {
+    if (!draft.clientPriceListId) {
+      setPriceListProducts([])
+      return
+    }
+
+    if (__DEV__) {
+      console.log('[invoice:plp] Loading price list products for priceListId:', draft.clientPriceListId, 'storeId:', store?.id)
+    }
+
+    const plpSub = database
+      .get<PriceListProduct>('price_list_products')
+      .query(Q.where('price_list_id', draft.clientPriceListId))
+      .observe()
+      .subscribe((results) => {
+        if (__DEV__) {
+          console.log('[invoice:plp] Found', results.length, 'price list products')
+          results.forEach((r) => console.log('[invoice:plp]  -', r.productId, 'price:', r.price, 'storeId:', r.storeId))
+        }
+        setPriceListProducts(results)
+      })
+
+    return () => plpSub.unsubscribe()
+  }, [draft.clientPriceListId])
+
   const getProductStoreInfo = (productId: string): ProductStore | undefined => {
     return productStores.find(
       (ps) => ps.productId === productId && ps.storeId === store?.id
     )
   }
 
+  const getPriceListProduct = (productId: string): PriceListProduct | undefined => {
+    return priceListProducts.find((plp) => plp.productId === productId)
+  }
+
   const getTaxRate = (taxRateId: string | null): TaxRate | undefined => {
     if (!taxRateId) return undefined
     return taxRates.find((tr) => tr.id === taxRateId)
+  }
+
+  // Resolve the effective price for a product using the 4-level waterfall
+  const getResolvedPrice = (product: Product): { price: number; fromPriceList: boolean } => {
+    const ps = getProductStoreInfo(product.id)
+    const plp = getPriceListProduct(product.id)
+    const result = resolveProductPrice(
+      { base_price: product.basePrice },
+      ps ? { price: ps.price } : null,
+      plp ? { price: plp.price } : null
+    )
+    if (__DEV__) {
+      console.log('[invoice:price]', product.sku, '| base:', product.basePrice, '| ps:', ps?.price, '| plp:', plp?.price, '| resolved:', result.price, '| fromPL:', result.fromPriceList)
+    }
+    return result
   }
 
   const filtered = useMemo(() => {
@@ -330,23 +378,31 @@ function AddProductsStep() {
     }
 
     const ps = selectedPS
-    const unitPrice = ps?.price ?? selectedProduct.basePrice
+    const { price: unitPrice } = getResolvedPrice(selectedProduct)
     const tax = getTaxRate(selectedProduct.taxRateId)
-    const taxRatePercent = tax ? tax.taxRate : 0
+    const taxRateValue = tax ? tax.taxRate : 0
+    const taxRateType = (tax?.calculationType as 'percentage' | 'fixed') || 'percentage'
 
-    const lineSubtotal = qty * unitPrice
-    const taxAmount = calculateTax(lineSubtotal, taxRatePercent)
+    const taxAmount = calculateTaxAmount(qty, unitPrice, 0, taxRateValue, taxRateType)
     const total = calculateLineTotal(qty, unitPrice, 0, taxAmount)
 
     draft.addItem({
-      productServerId: selectedProduct.serverId,
+      productId: selectedProduct.id,
       productName: selectedProduct.name,
       sku: selectedProduct.sku,
+      description: selectedProduct.description,
       quantity: qty,
       unitPrice,
+      baseUnitPrice: selectedProduct.basePrice,
+      costPrice: ps?.cost ?? selectedProduct.baseCost,
       discountAmount: 0,
       taxAmount,
-      taxRate: taxRatePercent,
+      taxRate: taxRateValue,
+      taxRateId: selectedProduct.taxRateId,
+      taxRateValue,
+      taxRateType,
+      manualDiscountType: null,
+      manualDiscountValue: 0,
       total,
     })
 
@@ -355,8 +411,8 @@ function AddProductsStep() {
     setSelectedPS(null)
   }
 
-  const isAlreadyAdded = (serverId: string) => {
-    return draft.items.some((item) => item.productServerId === serverId)
+  const isAlreadyAdded = (productId: string) => {
+    return draft.items.some((item) => item.productId === productId)
   }
 
   return (
@@ -392,8 +448,8 @@ function AddProductsStep() {
         contentContainerStyle={styles.productList}
         renderItem={({ item }) => {
           const ps = getProductStoreInfo(item.id)
-          const displayPrice = ps?.price ?? item.basePrice
-          const added = isAlreadyAdded(item.serverId)
+          const { price: displayPrice } = getResolvedPrice(item)
+          const added = isAlreadyAdded(item.id)
 
           return (
             <TouchableOpacity
@@ -459,7 +515,7 @@ function AddProductsStep() {
               </Text>
             )}
             <Text style={styles.modalPrice}>
-              {t('createInvoice.price', { amount: formatCurrency(selectedPS?.price ?? selectedProduct?.basePrice ?? 0) })}
+              {t('createInvoice.price', { amount: formatCurrency(selectedProduct ? getResolvedPrice(selectedProduct).price : 0) })}
             </Text>
 
             <Text style={styles.modalLabel}>{t('createInvoice.quantity')}</Text>
@@ -709,7 +765,7 @@ function ConfirmStep({ onSave, isSaving }: { onSave: () => void; isSaving: boole
       <Text style={styles.stepTitle}>{t('createInvoice.confirmInvoice')}</Text>
 
       <View style={styles.confirmCard}>
-        <Text style={styles.confirmDraftNumber}>{draft.draftNumber}</Text>
+        <Text style={styles.confirmDraftNumber}>{t('invoices.draft')}</Text>
 
         <View style={styles.confirmRow}>
           <Text style={styles.confirmLabel}>{t('invoices.client')}</Text>
@@ -785,7 +841,6 @@ export default function CreateInvoiceScreen() {
     try {
       await database.write(async () => {
         const invoice = await database.get<Invoice>('invoices').create((inv: any) => {
-          inv.localDraftNumber = draft.draftNumber
           inv.clientId = draft.clientId
           inv.storeId = authStore.store?.id ?? ''
           inv.status = 'draft'
@@ -796,19 +851,30 @@ export default function CreateInvoiceScreen() {
           inv.taxAmount = draft.taxAmount
           inv.discountAmount = draft.discountAmount
           inv.total = draft.total
+          inv.balance = draft.total
           inv.notes = draft.notes
-          inv.isSynced = false
+          inv.salesmanId = draft.salesmanId
+          inv.isLocal = true
         })
 
         for (const item of draft.items) {
           await database.get<InvoiceItem>('invoice_items').create((ii: any) => {
             ii.invoiceId = invoice.id
-            ii.productServerId = item.productServerId
+            ii.productId = item.productId
+            ii.sku = item.sku
+            ii.description = item.description
             ii.quantity = item.quantity
             ii.unitPrice = item.unitPrice
+            ii.baseUnitPrice = item.baseUnitPrice
+            ii.costPrice = item.costPrice
             ii.discountAmount = item.discountAmount
             ii.taxAmount = item.taxAmount
             ii.total = item.total
+            ii.taxRateId = item.taxRateId
+            ii.taxRateValue = item.taxRateValue
+            ii.taxRateType = item.taxRateType
+            ii.manualDiscountType = item.manualDiscountType
+            ii.manualDiscountValue = item.manualDiscountValue
           })
         }
       })

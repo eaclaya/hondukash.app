@@ -1,12 +1,11 @@
 /**
- * Conflict resolution strategies for the mobile sync engine.
+ * Conflict resolution strategies for the sync engine.
  *
  * - Clients: Last-write-wins on updated_at. Duplicates tagged for admin review.
- * - Invoices: No conflicts — always created locally, pushed to server.
- * - Products/Categories/TaxRates: Read-only on mobile, no conflicts.
+ * - Invoices/Quotes: No conflicts — always created locally, pushed to server.
+ * - Products/Categories/TaxRates/PriceLists: Read-only on mobile, no conflicts.
  *
- * This module is intentionally minimal for MVP.
- * Server-side MobileSyncService handles the actual conflict resolution.
+ * Server-side handles the actual conflict resolution.
  */
 
 export type ConflictStrategy = 'last_write_wins' | 'server_wins' | 'client_wins'
@@ -22,9 +21,13 @@ export function getConflictStrategy(tableName: string): ConflictStrategy {
     case 'product_stores':
     case 'categories':
     case 'tax_rates':
+    case 'price_lists':
+    case 'price_list_products':
       return 'server_wins' // Read-only on mobile
     case 'invoices':
     case 'invoice_items':
+    case 'quotes':
+    case 'quote_items':
       return 'client_wins' // Created locally, server assigns final number
     default:
       return 'server_wins'

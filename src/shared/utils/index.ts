@@ -1,12 +1,3 @@
-import { v4 as uuidv4 } from 'uuid'
-
-/**
- * Generate a short draft number for invoices: BORRADOR-{uuid8}
- */
-export function generateDraftNumber(): string {
-  return `BORRADOR-${uuidv4().substring(0, 8).toUpperCase()}`
-}
-
 /**
  * Format currency amount with HNL symbol
  */
@@ -39,26 +30,6 @@ export function toISODate(date: Date = new Date()): string {
 }
 
 /**
- * Calculate tax amount given subtotal and tax rate percentage
- */
-export function calculateTax(subtotal: number, taxRate: number): number {
-  return Math.round(subtotal * (taxRate / 100) * 100) / 100
-}
-
-/**
- * Calculate line total: quantity * unitPrice - discount + tax
- */
-export function calculateLineTotal(
-  quantity: number,
-  unitPrice: number,
-  discount: number,
-  taxAmount: number
-): number {
-  const subtotal = Math.max(quantity * unitPrice - discount, 0)
-  return Math.round((subtotal + taxAmount) * 100) / 100
-}
-
-/**
  * Get relative time string using translation function
  */
 export function timeAgo(
@@ -72,3 +43,16 @@ export function timeAgo(
   if (seconds < 86400) return t('time.hoursAgo', { count: Math.floor(seconds / 3600) })
   return t('time.daysAgo', { count: Math.floor(seconds / 86400) })
 }
+
+// Re-export calculation engine
+export {
+  calculateTaxAmount,
+  calculateLineTotal,
+  calculateSummary,
+  calculateDiscountAmount,
+  isDiscountDisabled,
+  resolveProductPrice,
+} from './calculations'
+
+// Re-export permissions
+export { hasPermission, isFeatureEnabled } from './permissions'

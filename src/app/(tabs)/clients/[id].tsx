@@ -11,13 +11,17 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { database } from '@/db'
 import { formatCurrency } from '@/shared/utils'
 import { useTranslation } from '@/i18n'
+import { useConfigStore } from '@/stores/config'
 import type Client from '@/db/models/Client'
+import type PriceList from '@/db/models/PriceList'
 
 export default function ClientDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
   const { t } = useTranslation()
+  const { config } = useConfigStore()
   const [client, setClient] = useState<Client | null>(null)
+  const [priceListName, setPriceListName] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
@@ -28,7 +32,18 @@ export default function ClientDetailScreen() {
     async function loadClient() {
       try {
         const record = await database.get<Client>('clients').find(id)
-        if (isMounted) setClient(record)
+        if (!isMounted) return
+        setClient(record)
+
+        // Load price list name
+        if (record.priceListId) {
+          try {
+            const pl = await database.get<PriceList>('price_lists').find(record.priceListId)
+            if (isMounted) setPriceListName(pl.name)
+          } catch {
+            // Price list may not exist locally
+          }
+        }
       } catch (error) {
         console.error('Failed to load client:', error)
       } finally {
@@ -41,6 +56,12 @@ export default function ClientDetailScreen() {
       isMounted = false
     }
   }, [id])
+
+  const getSalesmanName = (salesmanId: string | null): string | null => {
+    if (!salesmanId || !config?.salesman?.salesmen) return null
+    const salesman = config.salesman.salesmen.find((s) => s.id === salesmanId)
+    return salesman?.name ?? salesmanId
+  }
 
   const parseAddress = (addressJson: string | null): Record<string, string> | null => {
     if (!addressJson) return null
@@ -117,7 +138,7 @@ export default function ClientDetailScreen() {
               {badge.label}
             </Text>
           </View>
-          {!client.isSynced && (
+          {client.isLocal && (
             <View style={styles.unsyncedBadge}>
               <Text style={styles.unsyncedBadgeText}>{t('status.notSynced')}</Text>
             </View>
@@ -180,6 +201,31 @@ export default function ClientDetailScreen() {
           )}
         </View>
       </View>
+
+      {/* Assignment */}
+      {(client.salesmanId || client.priceListId) && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t('clients.assignment')}</Text>
+          <View style={styles.infoCard}>
+            {client.salesmanId && (
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>{t('clients.salesman')}</Text>
+                <Text style={styles.infoValue}>
+                  {getSalesmanName(client.salesmanId) || t('clients.noSalesman')}
+                </Text>
+              </View>
+            )}
+            {client.priceListId && (
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>{t('clients.priceList')}</Text>
+                <Text style={styles.infoValue}>
+                  {priceListName || t('clients.noPriceList')}
+                </Text>
+              </View>
+            )}
+          </View>
+        </View>
+      )}
 
       {/* Financial */}
       <View style={styles.section}>

@@ -10,12 +10,15 @@ import { Stack, useLocalSearchParams } from 'expo-router'
 import { database } from '@/db'
 import { Q } from '@nozbe/watermelondb'
 import { formatCurrency } from '@/shared/utils'
+import { calculateTaxAmount } from '@/shared/utils/calculations'
 import { useAuthStore } from '@/stores/auth'
 import { useTranslation } from '@/i18n'
 import type Product from '@/db/models/Product'
 import type ProductStore from '@/db/models/ProductStore'
 import type Category from '@/db/models/Category'
 import type TaxRate from '@/db/models/TaxRate'
+import type PriceListProduct from '@/db/models/PriceListProduct'
+import type PriceList from '@/db/models/PriceList'
 
 export default function ProductDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -25,6 +28,7 @@ export default function ProductDetailScreen() {
   const [productStore, setProductStore] = useState<ProductStore | null>(null)
   const [category, setCategory] = useState<Category | null>(null)
   const [taxRate, setTaxRate] = useState<TaxRate | null>(null)
+  const [listPrices, setListPrices] = useState<Array<{ priceListName: string; price: number }>>([])
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
@@ -80,6 +84,29 @@ export default function ProductDetailScreen() {
             // Tax rate may not exist locally
           }
         }
+
+        // Load price list prices for this product
+        try {
+          const plpRecords = await database
+            .get<PriceListProduct>('price_list_products')
+            .query(Q.where('product_id', prod.id))
+            .fetch()
+          if (!isMounted) return
+
+          const prices: Array<{ priceListName: string; price: number }> = []
+          for (const plp of plpRecords) {
+            try {
+              const pl = await database.get<PriceList>('price_lists').find(plp.priceListId)
+              prices.push({ priceListName: pl.name, price: plp.price })
+            } catch {
+              prices.push({ priceListName: plp.priceListId, price: plp.price })
+            }
+          }
+          if (!isMounted) return
+          setListPrices(prices)
+        } catch {
+          // Price list products may not exist
+        }
       } catch (error) {
         console.error('Failed to load product:', error)
       } finally {
@@ -114,6 +141,21 @@ export default function ProductDetailScreen() {
 
   const storePrice = productStore?.price ?? product.basePrice
   const storeCost = productStore?.cost ?? product.baseCost
+
+  // Calculate sale price (price + tax) for any given base price
+  const calcSalePrice = (price: number): number => {
+    if (!taxRate) return price
+    const tax = calculateTaxAmount(
+      1,
+      price,
+      0,
+      taxRate.taxRate,
+      (taxRate.calculationType as 'percentage' | 'fixed') || 'percentage'
+    )
+    return Math.round((price + tax) * 100) / 100
+  }
+
+  const salePrice = calcSalePrice(storePrice)
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -173,11 +215,25 @@ export default function ProductDetailScreen() {
         <Text style={styles.sectionTitle}>{t('products.pricing')}</Text>
         <View style={styles.infoCard}>
           <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>{t('products.salePrice')}</Text>
+            <Text style={styles.salePriceValue}>
+              {formatCurrency(salePrice)}
+            </Text>
+          </View>
+          <View style={styles.infoRow}>
             <Text style={styles.infoLabel}>{t('products.basePrice')}</Text>
             <Text style={styles.priceValue}>
               {formatCurrency(product.basePrice)}
             </Text>
           </View>
+          {taxRate && (
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>{t('products.taxRate')}</Text>
+              <Text style={styles.infoValue}>
+                {taxRate.name} ({taxRate.taxRate}%)
+              </Text>
+            </View>
+          )}
           <View style={styles.infoRow}>
             <Text style={styles.infoLabel}>{t('products.baseCost')}</Text>
             <Text style={styles.infoValue}>
@@ -237,6 +293,26 @@ export default function ProductDetailScreen() {
         </View>
       )}
 
+      {/* List Prices */}
+      {listPrices.length > 0 && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t('products.listPrices')}</Text>
+          <View style={styles.infoCard}>
+            {listPrices.map((lp, index) => (
+              <View key={index} style={styles.listPriceRow}>
+                <Text style={styles.infoLabel}>{lp.priceListName}</Text>
+                <View style={styles.listPriceValues}>
+                  <Text style={styles.salePriceValue}>{formatCurrency(calcSalePrice(lp.price))}</Text>
+                  {taxRate && (
+                    <Text style={styles.listPriceBase}>{formatCurrency(lp.price)}</Text>
+                  )}
+                </View>
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
+
       {/* Classification */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>{t('products.classification')}</Text>
@@ -245,12 +321,6 @@ export default function ProductDetailScreen() {
             <Text style={styles.infoLabel}>{t('products.category')}</Text>
             <Text style={styles.infoValue}>
               {category ? category.name : t('products.uncategorized')}
-            </Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>{t('products.taxRate')}</Text>
-            <Text style={styles.infoValue}>
-              {taxRate ? `${taxRate.name} (${taxRate.taxRate}%)` : t('products.none')}
             </Text>
           </View>
         </View>
@@ -362,10 +432,31 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: '#0f172a',
   },
+  salePriceValue: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#16a34a',
+  },
   priceValue: {
     fontSize: 16,
     fontWeight: '700',
     color: '#1e40af',
+  },
+  listPriceRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+  },
+  listPriceValues: {
+    alignItems: 'flex-end',
+  },
+  listPriceBase: {
+    fontSize: 12,
+    color: '#94a3b8',
+    marginTop: 2,
   },
   outOfStock: {
     color: '#dc2626',

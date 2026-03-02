@@ -65,7 +65,7 @@ export default function InvoicesScreen() {
 
   const renderInvoice = ({ item }: { item: Invoice }) => {
     const status = STATUS_CONFIG[item.status as keyof typeof STATUS_CONFIG] || STATUS_CONFIG.draft
-    const displayNumber = item.invoiceNumber || item.localDraftNumber
+    const displayNumber = item.invoiceNumber || t('invoices.draft')
 
     return (
       <TouchableOpacity
@@ -80,7 +80,7 @@ export default function InvoicesScreen() {
             <Text style={styles.invoiceNumber} numberOfLines={1}>
               {displayNumber}
             </Text>
-            {!item.isSynced && (
+            {item.isLocal && (
               <View style={styles.unsyncedDot} />
             )}
           </View>

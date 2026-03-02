@@ -3,7 +3,7 @@ import type { LoginResponse, UserProfile, StoreInfo, TenantInfo } from '@/shared
 
 interface ProfileResponse {
   user: UserProfile
-  stores: Array<{ id: string; name: string; code: string; address?: Record<string, string> | null }>
+  stores: Array<{ id: string; name: string; code: string; address?: string | null }>
   tenant: TenantInfo
 }
 
@@ -15,7 +15,7 @@ export async function login(
   password: string,
   deviceName: string
 ): Promise<LoginResponse> {
-  const response = await apiClient.post<LoginResponse>('/api/mobile/auth/login', {
+  const response = await apiClient.post<LoginResponse>('/api/v1/auth/login', {
     email,
     password,
     device_name: deviceName,
@@ -27,21 +27,35 @@ export async function login(
  * Logout and revoke the current token.
  */
 export async function logout(): Promise<void> {
-  await apiClient.post('/api/mobile/auth/logout')
+  await apiClient.post('/api/v1/auth/logout')
 }
 
 /**
  * Refresh the current token (extend expiry).
  */
 export async function refreshToken(): Promise<string> {
-  const response = await apiClient.post<{ token: string }>('/api/mobile/auth/refresh')
+  const response = await apiClient.post<{ token: string }>('/api/v1/auth/refresh')
   return response.data.token
+}
+
+/**
+ * Exchange a QR login token for a full auth session.
+ */
+export async function qrLogin(
+  token: string,
+  deviceName: string
+): Promise<LoginResponse> {
+  const response = await apiClient.post<LoginResponse>('/api/v1/auth/qr-login', {
+    token,
+    device_name: deviceName,
+  })
+  return response.data
 }
 
 /**
  * Get the current user's profile.
  */
 export async function getProfile(): Promise<ProfileResponse> {
-  const response = await apiClient.get<ProfileResponse>('/api/mobile/user/profile')
+  const response = await apiClient.get<ProfileResponse>('/api/v1/user/profile')
   return response.data
 }

@@ -1,79 +1,152 @@
-import * as syncApi from '@/api/sync'
+import { fetchSyncPage } from '@/api/sync'
 import type { SyncPullResult } from '@nozbe/watermelondb/sync'
 
 /**
+ * All sync endpoints to fetch. Each returns its own changes in WDB format.
+ */
+const SYNC_ENDPOINTS = [
+  'products',
+  'product-stores',
+  'clients',
+  'invoices',
+  'invoice-items',
+  'quotes',
+  'quote-items',
+  'price-lists',
+  'price-list-products',
+  'categories',
+  'tax-rates',
+] as const
+
+/**
  * Pull adapter for WatermelonDB synchronize().
- * Fetches changes from the server since the last pull timestamp.
+ * Fetches all entity endpoints in parallel, paginating where needed.
+ * The API already returns data in WDB sync format:
+ *   { changes: { table: { created, updated, deleted } }, timestamp, pagination }
  */
 export async function pullChanges(
   storeId: string,
-  lastPulledAt: number | null
+  lastPulledAt: number | null,
+  token?: string
 ): Promise<SyncPullResult> {
-  if (lastPulledAt === null || lastPulledAt === 0) {
-    // Bootstrap: get all data
-    const data = await syncApi.bootstrap(storeId)
-    return {
-      changes: sanitizeChanges(data.changes),
-      timestamp: data.timestamp,
+  // Convert WDB milliseconds to API seconds
+  const since = lastPulledAt ? Math.floor(lastPulledAt / 1000) : null
+
+  // Fetch all endpoints in parallel
+  const results = await Promise.all(
+    SYNC_ENDPOINTS.map((endpoint) => fetchAllPages(endpoint, storeId, since))
+  )
+
+  // Merge all entity changes into one WDB changes object
+  const changes: Record<string, { created: any[]; updated: any[]; deleted: string[] }> = {}
+  let latestTimestamp = 0
+
+  for (const { changes: entityChanges, timestamp } of results) {
+    if (timestamp > latestTimestamp) latestTimestamp = timestamp
+
+    for (const [table, tableChanges] of Object.entries(entityChanges)) {
+      if (!changes[table]) {
+        changes[table] = { created: [], updated: [], deleted: [] }
+      }
+      // Send all records as updated (works with sendCreatedAsUpdated flag).
+      // WDB will create records that don't exist locally, update those that do.
+      const sanitizedCreated = tableChanges.created.map((r: any) => sanitizeRecord(r, table))
+      const sanitizedUpdated = tableChanges.updated.map((r: any) => sanitizeRecord(r, table))
+      changes[table].updated.push(...sanitizedCreated, ...sanitizedUpdated)
+      changes[table].deleted.push(...tableChanges.deleted)
     }
   }
 
-  // Delta pull
-  const data = await syncApi.pull(storeId, lastPulledAt)
-  return {
-    changes: sanitizeChanges(data.changes),
-    timestamp: data.timestamp,
+  if (__DEV__) {
+    const summary = Object.entries(changes).map(
+      ([table, { created, updated, deleted }]) =>
+        `${table}: +${created.length} ~${updated.length} -${deleted.length}`
+    )
+    console.log('[sync:pull] Changes summary:', summary.join(', '))
   }
+
+  // Return timestamp in milliseconds for WDB
+  return { changes, timestamp: latestTimestamp * 1000 }
 }
 
 /**
- * Sanitize server changes to match WatermelonDB's expected format.
- * WatermelonDB expects each record to have an `id` field.
+ * Fetch all pages for a single endpoint, merging changes across pages.
  */
-function sanitizeChanges(changes: Record<string, any>): Record<string, any> {
-  const sanitized: Record<string, any> = {}
+async function fetchAllPages(
+  endpoint: string,
+  storeId: string,
+  since: number | null,
+): Promise<{ changes: Record<string, { created: any[]; updated: any[]; deleted: string[] }>; timestamp: number }> {
+  const mergedChanges: Record<string, { created: any[]; updated: any[]; deleted: string[] }> = {}
+  let cursor: string | null = null
+  let timestamp = 0
 
-  for (const [table, tableChanges] of Object.entries(changes)) {
-    sanitized[table] = {
-      created: (tableChanges.created || []).map((record: any) => sanitizeRecord(record, table)),
-      updated: (tableChanges.updated || []).map((record: any) => sanitizeRecord(record, table)),
-      deleted: tableChanges.deleted || [],
+  do {
+    const page = await fetchSyncPage(endpoint, storeId, since, cursor)
+    timestamp = page.timestamp
+
+    // Merge this page's changes
+    for (const [table, tableChanges] of Object.entries(page.changes)) {
+      if (!mergedChanges[table]) {
+        mergedChanges[table] = { created: [], updated: [], deleted: [] }
+      }
+      if (tableChanges.created) mergedChanges[table].created.push(...tableChanges.created)
+      if (tableChanges.updated) mergedChanges[table].updated.push(...tableChanges.updated)
+      if (tableChanges.deleted) mergedChanges[table].deleted.push(...tableChanges.deleted)
+    }
+
+    cursor = page.pagination?.has_more ? page.pagination.next_cursor : null
+  } while (cursor)
+
+  if (__DEV__) {
+    for (const [table, { created, updated, deleted }] of Object.entries(mergedChanges)) {
+      console.log(`[sync:pull] ${endpoint} → ${table}: +${created.length} ~${updated.length} -${deleted.length}`)
     }
   }
 
-  return sanitized
+  return { changes: mergedChanges, timestamp }
 }
 
 /**
- * Ensure each record has proper field mapping for WatermelonDB.
- * Server sends `id` as the server UUID, which becomes `server_id` locally.
- * WatermelonDB generates its own `id`.
+ * Sanitize a server record for WatermelonDB storage.
+ * Handles field renames and type conversions.
  */
 function sanitizeRecord(record: any, table: string): any {
   const sanitized = { ...record }
 
-  // Map server_id from the server's id field
-  if (!sanitized.server_id && sanitized.id) {
-    sanitized.server_id = sanitized.id
-  }
-
-  // For clients, map address object to address_json string
+  // Convert address object → address_json string for clients
   if (table === 'clients' && sanitized.address && typeof sanitized.address === 'object') {
     sanitized.address_json = JSON.stringify(sanitized.address)
     delete sanitized.address
   }
 
-  // Ensure boolean fields are actual booleans
-  const boolFields = ['is_service', 'is_active', 'is_default', 'is_synced']
+  // Convert meta array/object → meta_json string for invoices/quotes
+  if ('meta' in sanitized && sanitized.meta !== undefined) {
+    sanitized.meta_json = typeof sanitized.meta === 'string'
+      ? sanitized.meta
+      : JSON.stringify(sanitized.meta)
+    delete sanitized.meta
+  }
+
+  // Convert tags array/object → tags_json string for invoices/quotes
+  if ('tags' in sanitized && sanitized.tags !== undefined) {
+    sanitized.tags_json = typeof sanitized.tags === 'string'
+      ? sanitized.tags
+      : JSON.stringify(sanitized.tags)
+    delete sanitized.tags
+  }
+
+  // Server-sourced records are not local
+  if (['clients', 'invoices', 'quotes'].includes(table)) {
+    sanitized.is_local = false
+  }
+
+  // Ensure boolean fields are actual booleans (not 0/1)
+  const boolFields = ['is_service', 'is_active', 'is_default', 'is_local']
   for (const field of boolFields) {
     if (field in sanitized) {
       sanitized[field] = Boolean(sanitized[field])
     }
-  }
-
-  // Server-synced records are always synced
-  if (['clients', 'invoices'].includes(table)) {
-    sanitized.is_synced = true
   }
 
   return sanitized

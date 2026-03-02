@@ -10,7 +10,6 @@ export default class Invoice extends Model {
   }
 
   @field('server_id') serverId!: string | null
-  @field('local_draft_number') localDraftNumber!: string
   @field('invoice_number') invoiceNumber!: string | null
   @field('client_id') clientId!: string
   @field('store_id') storeId!: string
@@ -22,9 +21,12 @@ export default class Invoice extends Model {
   @field('tax_amount') taxAmount!: number
   @field('discount_amount') discountAmount!: number
   @field('total') total!: number
+  @field('balance') balance!: number
   @text('notes') notes!: string | null
-  @field('is_synced') isSynced!: boolean
-  @field('sync_error') syncError!: string | null
+  @field('tags_json') tagsJson!: string | null
+  @field('meta_json') metaJson!: string | null
+  @field('salesman_id') salesmanId!: string | null
+  @field('is_local') isLocal!: boolean
 
   @relation('clients', 'client_id') client!: any
   @children('invoice_items') items!: any

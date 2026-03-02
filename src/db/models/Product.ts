@@ -6,6 +6,7 @@ export default class Product extends Model {
 
   static associations = {
     product_stores: { type: 'has_many' as const, foreignKey: 'product_id' },
+    invoice_items: { type: 'has_many' as const, foreignKey: 'product_id' },
   }
 
   @field('server_id') serverId!: string
@@ -21,4 +22,5 @@ export default class Product extends Model {
   @field('is_active') isActive!: boolean
 
   @children('product_stores') productStores!: any
+  @children('invoice_items') invoiceItems!: any
 }

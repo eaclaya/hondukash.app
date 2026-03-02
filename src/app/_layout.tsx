@@ -28,7 +28,7 @@ export default function RootLayout() {
     const inAuthGroup = segments[0] === '(auth)'
 
     if (!isAuthenticated && !inAuthGroup) {
-      router.replace('/(auth)/tenant-select')
+      router.replace('/(auth)/qr-scan')
     } else if (isAuthenticated && inAuthGroup) {
       router.replace('/(tabs)')
     }

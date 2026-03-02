@@ -72,7 +72,7 @@ export default function InvoiceDetailScreen() {
           try {
             const products = await database.get('products').query().fetch()
             const product = (products as any[]).find(
-              (p) => p.serverId === item.productServerId
+              (p) => p.serverId === item.productId
             )
             if (product) productName = product.name
           } catch {
@@ -116,7 +116,7 @@ export default function InvoiceDetailScreen() {
   }
 
   const status = STATUS_CONFIG[invoice.status as keyof typeof STATUS_CONFIG] || STATUS_CONFIG.draft
-  const displayNumber = invoice.invoiceNumber || invoice.localDraftNumber
+  const displayNumber = invoice.invoiceNumber || t('invoices.draft')
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -131,17 +131,12 @@ export default function InvoiceDetailScreen() {
               {status.label}
             </Text>
           </View>
-          {!invoice.isSynced && (
+          {invoice.isLocal && (
             <View style={styles.unsyncedBadge}>
               <Text style={styles.unsyncedBadgeText}>{t('status.notSynced')}</Text>
             </View>
           )}
         </View>
-        {invoice.syncError && (
-          <View style={styles.syncErrorContainer}>
-            <Text style={styles.syncErrorText}>{invoice.syncError}</Text>
-          </View>
-        )}
       </View>
 
       {/* Client & Dates */}
@@ -174,10 +169,12 @@ export default function InvoiceDetailScreen() {
               <Text style={styles.infoValue}>{invoice.invoiceNumber}</Text>
             </View>
           )}
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>{t('invoices.draftNumber')}</Text>
-            <Text style={styles.infoValue}>{invoice.localDraftNumber}</Text>
-          </View>
+          {invoice.isLocal && (
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>{t('invoices.status')}</Text>
+              <Text style={styles.infoValue}>{t('status.local')}</Text>
+            </View>
+          )}
         </View>
       </View>
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { AppState, AppStateStatus } from 'react-native'
-import { runSync, runBootstrapSync } from '@/sync/engine'
+import { runSync, runBootstrapSync, forceFullResync } from '@/sync/engine'
 import { useSyncStore } from '@/stores/sync'
 import { useAuthStore } from '@/stores/auth'
 import { useNetworkStatus } from './useNetworkStatus'
@@ -71,6 +71,7 @@ export function useSync() {
   return {
     sync,
     bootstrap: runBootstrapSync,
+    forceFullResync,
     status: syncStore.status,
     lastSyncAt: syncStore.lastSyncAt,
     isSyncing: syncStore.isSyncing,

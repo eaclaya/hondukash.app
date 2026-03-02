@@ -67,6 +67,19 @@ const en: Translations = {
     signOutConfirm: 'Are you sure you want to sign out?',
   },
 
+  qrScan: {
+    title: 'Scan QR',
+    instruction: 'Scan the QR code from your company web panel',
+    manualLogin: 'Sign in manually',
+    permissionTitle: 'Camera Permission',
+    permissionMessage: 'We need camera access to scan the QR code.',
+    grantPermission: 'Allow Camera',
+    invalidQR: 'Invalid QR code. Make sure to scan the correct code from the web panel.',
+    scanFailed: 'Failed to process QR code. Please try again.',
+    processing: 'Processing...',
+    tryAgain: 'Try Again',
+  },
+
   home: {
     greeting: 'Hello, {name}',
     lastSync: 'Last sync: {time}',
@@ -154,6 +167,13 @@ const en: Translations = {
     createFailed: 'Failed to create client. Please try again.',
     updateFailed: 'Failed to update client. Please try again.',
     loadFailed: 'Failed to load client data.',
+    assignment: 'Assignment',
+    salesman: 'Salesman',
+    priceList: 'Price List',
+    noSalesman: 'Not assigned',
+    noPriceList: 'Default',
+    selectSalesman: 'Select Salesman',
+    selectPriceList: 'Select Price List',
   },
 
   products: {
@@ -187,6 +207,9 @@ const en: Translations = {
     uncategorized: 'Uncategorized',
     taxRate: 'Tax Rate',
     none: 'None',
+    salePrice: 'Sale Price',
+    listPrices: 'List Prices',
+    noListPrices: 'No list prices configured',
   },
 
   settings: {
