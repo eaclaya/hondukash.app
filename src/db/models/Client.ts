@@ -17,6 +17,7 @@ export default class Client extends Model {
   @field('email') email!: string | null
   @field('phone') phone!: string | null
   @field('address_json') addressJson!: string | null
+  @field('location_json') locationJson!: string | null
   @field('balance') balance!: number
   @field('is_active') isActive!: boolean
   @field('is_local') isLocal!: boolean

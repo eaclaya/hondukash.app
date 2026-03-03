@@ -1,7 +1,7 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb'
 
 export default appSchema({
-  version: 1,
+  version: 2,
   tables: [
     tableSchema({
       name: 'products',
@@ -41,6 +41,7 @@ export default appSchema({
         { name: 'email', type: 'string', isOptional: true },
         { name: 'phone', type: 'string', isOptional: true },
         { name: 'address_json', type: 'string', isOptional: true },
+        { name: 'location_json', type: 'string', isOptional: true },
         { name: 'balance', type: 'number' },
         { name: 'is_active', type: 'boolean' },
         { name: 'is_local', type: 'boolean' },

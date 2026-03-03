@@ -15,7 +15,10 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.hondukash.mobile"
+      "bundleIdentifier": "com.hondukash.mobile",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Permite acceder a tu ubicación para guardar la posición del cliente."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -26,7 +29,9 @@
       "package": "com.hondukash.mobile",
       "permissions": [
         "android.permission.CAMERA",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION"
       ]
     },
     "web": {
@@ -39,6 +44,12 @@
         "expo-camera",
         {
           "cameraPermission": "Permite acceso a la cámara para escanear código QR de inicio de sesión."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Permite acceder a tu ubicación para guardar la posición del cliente."
         }
       ]
     ],

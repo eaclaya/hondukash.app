@@ -16,6 +16,7 @@ import { useTranslation } from '@/i18n'
 import { useConfigStore } from '@/stores/config'
 import { useNetworkStatus } from '@/hooks/useNetworkStatus'
 import { showToast } from '@/components/Toast'
+import LocationPicker from '@/components/LocationPicker'
 import { useTheme } from '@/theme'
 import type { Colors } from '@/theme'
 import type Client from '@/db/models/Client'
@@ -40,6 +41,7 @@ export default function CreateClientScreen() {
   const [priceLists, setPriceLists] = useState<PriceList[]>([])
   const { isConnected } = useNetworkStatus()
   const [isSaving, setIsSaving] = useState(false)
+  const [locationCoords, setLocationCoords] = useState<{ lat: number; lng: number } | null>(null)
 
   useEffect(() => {
     database
@@ -81,6 +83,7 @@ export default function CreateClientScreen() {
             Object.keys(addressObj).length > 0
               ? JSON.stringify(addressObj)
               : null
+          client.locationJson = locationCoords ? JSON.stringify(locationCoords) : null
           client.balance = 0
           client.isLocal = true
           client.isActive = true
@@ -353,6 +356,15 @@ export default function CreateClientScreen() {
               accessibilityLabel={t('clients.state')}
             />
           </View>
+        </View>
+
+        {/* Location Section */}
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>{t('clients.location')}</Text>
+        </View>
+
+        <View style={styles.fieldGroup}>
+          <LocationPicker value={locationCoords} onChange={setLocationCoords} />
         </View>
 
         {/* Save Button */}

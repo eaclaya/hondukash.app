@@ -17,6 +17,7 @@ import { useTranslation } from '@/i18n'
 import { useConfigStore } from '@/stores/config'
 import { useNetworkStatus } from '@/hooks/useNetworkStatus'
 import { showToast } from '@/components/Toast'
+import LocationPicker from '@/components/LocationPicker'
 import { useTheme } from '@/theme'
 import type { Colors } from '@/theme'
 import type Client from '@/db/models/Client'
@@ -45,6 +46,7 @@ export default function EditClientScreen() {
   const [salesmanId, setSalesmanId] = useState<string | null>(null)
   const [priceListId, setPriceListId] = useState<string | null>(null)
   const [priceLists, setPriceLists] = useState<PriceList[]>([])
+  const [locationCoords, setLocationCoords] = useState<{ lat: number; lng: number } | null>(null)
 
   const CLIENT_TYPES = [
     { value: 'individual', label: t('clientTypes.individual') },
@@ -86,6 +88,14 @@ export default function EditClientScreen() {
             setStreet(address.street || '')
             setCity(address.city || '')
             setState(address.state || '')
+          } catch {
+            // Invalid JSON, ignore
+          }
+        }
+
+        if (record.locationJson) {
+          try {
+            setLocationCoords(JSON.parse(record.locationJson))
           } catch {
             // Invalid JSON, ignore
           }
@@ -132,6 +142,7 @@ export default function EditClientScreen() {
             Object.keys(addressObj).length > 0
               ? JSON.stringify(addressObj)
               : null
+          c.locationJson = locationCoords ? JSON.stringify(locationCoords) : null
           c.salesmanId = salesmanId
           c.priceListId = priceListId
           c.isLocal = true
@@ -408,6 +419,15 @@ export default function EditClientScreen() {
               accessibilityLabel={t('clients.state')}
             />
           </View>
+        </View>
+
+        {/* Location Section */}
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>{t('clients.location')}</Text>
+        </View>
+
+        <View style={styles.fieldGroup}>
+          <LocationPicker value={locationCoords} onChange={setLocationCoords} />
         </View>
 
         {/* Save Button */}

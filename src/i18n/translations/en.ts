@@ -175,6 +175,13 @@ const en: Translations = {
     noPriceList: 'Default',
     selectSalesman: 'Select Salesman',
     selectPriceList: 'Select Price List',
+    location: 'Location',
+    pinLocation: 'Pin Current Location',
+    repinLocation: 'Re-pin Location',
+    locationSaved: 'Location saved',
+    locationPermissionDenied: 'Location permission was denied',
+    locationError: 'Could not get location. Try again.',
+    noLocation: 'No location pinned',
   },
 
   products: {

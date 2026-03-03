@@ -13,6 +13,7 @@ import { formatCurrency } from '@/shared/utils'
 import { useTranslation } from '@/i18n'
 import { useConfigStore } from '@/stores/config'
 import { useTheme, type Colors } from '@/theme'
+import LocationPicker from '@/components/LocationPicker'
 import type Client from '@/db/models/Client'
 import type PriceList from '@/db/models/PriceList'
 
@@ -94,6 +95,14 @@ export default function ClientDetailScreen() {
   }
 
   const address = parseAddress(client.addressJson)
+  const locationData = (() => {
+    if (!client.locationJson) return null
+    try {
+      return JSON.parse(client.locationJson) as { lat: number; lng: number }
+    } catch {
+      return null
+    }
+  })()
 
   const getTypeBadge = (type: string) => {
     switch (type) {
@@ -203,6 +212,12 @@ export default function ClientDetailScreen() {
             <Text style={styles.noDataText}>{t('clients.noAddress')}</Text>
           )}
         </View>
+      </View>
+
+      {/* Location */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>{t('clients.location')}</Text>
+        <LocationPicker value={locationData} readOnly />
       </View>
 
       {/* Assignment */}

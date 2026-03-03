@@ -173,6 +173,13 @@ const es = {
     noPriceList: 'Por defecto',
     selectSalesman: 'Seleccionar Vendedor',
     selectPriceList: 'Seleccionar Lista de Precios',
+    location: 'Ubicación',
+    pinLocation: 'Fijar Ubicación Actual',
+    repinLocation: 'Re-fijar Ubicación',
+    locationSaved: 'Ubicación guardada',
+    locationPermissionDenied: 'Permiso de ubicación denegado',
+    locationError: 'No se pudo obtener la ubicación. Intente de nuevo.',
+    noLocation: 'Sin ubicación fijada',
   },
 
   products: {

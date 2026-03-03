@@ -106,6 +106,14 @@ function formatClientForPush(client: any): any {
     }
   }
 
+  if (client.location_json) {
+    try {
+      data.location = JSON.parse(client.location_json)
+    } catch {
+      data.location = null
+    }
+  }
+
   return data
 }
 

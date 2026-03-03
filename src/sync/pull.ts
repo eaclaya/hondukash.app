@@ -136,6 +136,12 @@ function sanitizeRecord(record: any, table: string): any {
     delete sanitized.address
   }
 
+  // Convert location object → location_json string for clients
+  if (table === 'clients' && sanitized.location && typeof sanitized.location === 'object') {
+    sanitized.location_json = JSON.stringify(sanitized.location)
+    delete sanitized.location
+  }
+
   // Convert meta array/object → meta_json string for invoices/quotes
   if ('meta' in sanitized && sanitized.meta !== undefined) {
     sanitized.meta_json = typeof sanitized.meta === 'string'
