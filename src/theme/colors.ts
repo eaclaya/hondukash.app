@@ -12,51 +12,84 @@ export interface Colors {
   primaryText: string
   danger: string
   dangerBg: string
+  success: string
+  successBg: string
+  warning: string
+  warningBg: string
+  info: string
+  infoBg: string
   statusActive: string
   statusInactive: string
   badge: string
   badgeText: string
   overlay: string
+  surfaceDark: string
+  surfaceDarkText: string
+  surfaceDarkMuted: string
+  surfaceDarkSubtle: string
+  surfaceDarkDivider: string
 }
 
 export const lightColors: Colors = {
-  bg: '#ffffff',
-  bgSecondary: '#f5f5f5',
+  bg: '#fafaf8',
+  bgSecondary: '#fafaf8',
   card: '#ffffff',
-  text: '#000000',
-  textSecondary: '#555555',
-  textMuted: '#888888',
-  placeholder: '#999999',
-  border: '#d4d4d4',
-  borderLight: '#ebebeb',
-  primary: '#000000',
+  text: '#0d0d0d',
+  textSecondary: '#8a8a82',
+  textMuted: '#b0b0aa',
+  placeholder: '#c0c0b8',
+  border: 'rgba(0,0,0,0.06)',
+  borderLight: 'rgba(0,0,0,0.05)',
+  primary: '#0d0d0d',
   primaryText: '#ffffff',
-  danger: '#000000',
-  dangerBg: '#f0f0f0',
-  statusActive: '#000000',
-  statusInactive: '#aaaaaa',
-  badge: '#f0f0f0',
-  badgeText: '#000000',
+  danger: '#c0392b',
+  dangerBg: '#fdf0ee',
+  success: '#6b8c6b',
+  successBg: '#f0f5f0',
+  warning: '#c0392b',
+  warningBg: '#fdf0ee',
+  info: '#6b6b6b',
+  infoBg: '#f5f5f3',
+  statusActive: '#6b8c6b',
+  statusInactive: '#b0b0aa',
+  badge: '#f0f0ee',
+  badgeText: '#0d0d0d',
   overlay: 'rgba(0,0,0,0.5)',
+  surfaceDark: '#0d0d0d',
+  surfaceDarkText: '#ffffff',
+  surfaceDarkMuted: 'rgba(255,255,255,0.4)',
+  surfaceDarkSubtle: 'rgba(255,255,255,0.35)',
+  surfaceDarkDivider: 'rgba(255,255,255,0.1)',
 }
 
 export const darkColors: Colors = {
-  bg: '#000000',
-  bgSecondary: '#0a0a0a',
-  card: '#111111',
-  text: '#ffffff',
-  textSecondary: '#aaaaaa',
-  textMuted: '#666666',
-  placeholder: '#555555',
-  border: '#2a2a2a',
-  borderLight: '#1a1a1a',
-  primary: '#ffffff',
-  primaryText: '#000000',
-  danger: '#ffffff',
-  dangerBg: '#1a1a1a',
-  statusActive: '#ffffff',
-  statusInactive: '#555555',
-  badge: '#1a1a1a',
-  badgeText: '#ffffff',
+  bg: '#121210',
+  bgSecondary: '#121210',
+  card: '#1c1c1a',
+  text: '#f0f0ee',
+  textSecondary: '#8a8a82',
+  textMuted: '#6a6a62',
+  placeholder: '#5a5a52',
+  border: 'rgba(255,255,255,0.06)',
+  borderLight: 'rgba(255,255,255,0.05)',
+  primary: '#f0f0ee',
+  primaryText: '#0d0d0d',
+  danger: '#e57373',
+  dangerBg: '#2a1a18',
+  success: '#8cb68c',
+  successBg: '#1a2a1a',
+  warning: '#e57373',
+  warningBg: '#2a1a18',
+  info: '#9a9a92',
+  infoBg: '#222220',
+  statusActive: '#8cb68c',
+  statusInactive: '#5a5a52',
+  badge: '#222220',
+  badgeText: '#f0f0ee',
   overlay: 'rgba(0,0,0,0.7)',
+  surfaceDark: '#2a2a28',
+  surfaceDarkText: '#f0f0ee',
+  surfaceDarkMuted: 'rgba(240,240,238,0.4)',
+  surfaceDarkSubtle: 'rgba(240,240,238,0.35)',
+  surfaceDarkDivider: 'rgba(240,240,238,0.1)',
 }

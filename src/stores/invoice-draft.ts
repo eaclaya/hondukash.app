@@ -4,6 +4,7 @@ import { calculateLineTotal, calculateTaxAmount, calculateSummary } from '@/shar
 interface DraftItem {
   productId: string
   productName: string
+  productThumbUrl: string | null
   sku: string | null
   description: string | null
   quantity: number

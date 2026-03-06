@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -11,80 +11,54 @@ import {
   KeyboardAvoidingView,
   Platform,
   Modal,
-} from 'react-native'
-import { Stack, useRouter } from 'expo-router'
-import { database } from '@/db'
-import { Q } from '@nozbe/watermelondb'
-import { useInvoiceDraftStore } from '@/stores/invoice-draft'
-import { useAuthStore } from '@/stores/auth'
-import { formatCurrency, toISODate, calculateTaxAmount, calculateLineTotal, matchesKeywords } from '@/shared/utils'
-import { resolveProductPrice } from '@/shared/utils/calculations'
-import { useTranslation } from '@/i18n'
-import { useNetworkStatus } from '@/hooks/useNetworkStatus'
-import { showToast } from '@/components/Toast'
-import { useTheme } from '@/theme'
-import type { Colors } from '@/theme'
-import type Client from '@/db/models/Client'
-import type Product from '@/db/models/Product'
-import type ProductStore from '@/db/models/ProductStore'
-import type TaxRate from '@/db/models/TaxRate'
-import type PriceListProduct from '@/db/models/PriceListProduct'
-import type Invoice from '@/db/models/Invoice'
-import type InvoiceItem from '@/db/models/InvoiceItem'
+  Image
+} from 'react-native';
+import { Stack, useRouter } from 'expo-router';
+import { database } from '@/db';
+import { Q } from '@nozbe/watermelondb';
+import { useInvoiceDraftStore } from '@/stores/invoice-draft';
+import { useAuthStore } from '@/stores/auth';
+import { useConfigStore } from '@/stores/config';
+import { formatCurrency, toISODate, calculateTaxAmount, calculateLineTotal, matchesKeywords } from '@/shared/utils';
+import { calculateDiscountAmount } from '@/shared/utils/calculations';
+import { resolveProductPrice } from '@/shared/utils/calculations';
+import { useTranslation } from '@/i18n';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus';
+import { runSync } from '@/sync/engine';
+import { showToast } from '@/components/Toast';
+import { useTheme } from '@/theme';
+import type { Colors } from '@/theme';
+import type Client from '@/db/models/Client';
+import type Product from '@/db/models/Product';
+import type ProductStore from '@/db/models/ProductStore';
+import type TaxRate from '@/db/models/TaxRate';
+import type PriceListProduct from '@/db/models/PriceListProduct';
+import type Invoice from '@/db/models/Invoice';
+import type InvoiceItem from '@/db/models/InvoiceItem';
+
+const PLACEHOLDER_IMAGE = require('@/../assets/img/placeholder.png');
 
 // ---------- Step Indicator ----------
 
 function StepIndicator({ currentStep }: { currentStep: number }) {
-  const { t } = useTranslation()
-  const { colors } = useTheme()
-  const stepStl = useMemo(() => createStepStyles(colors), [colors])
-  const steps = [
-    t('createInvoice.stepClient'),
-    t('createInvoice.stepProducts'),
-    t('createInvoice.stepReview'),
-    t('createInvoice.stepConfirm'),
-  ]
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const stepStl = useMemo(() => createStepStyles(colors), [colors]);
+  const steps = [t('createInvoice.stepClient'), t('createInvoice.stepProducts'), t('createInvoice.stepReview'), t('createInvoice.stepConfirm')];
 
   return (
     <View style={stepStl.container}>
       {steps.map((label, index) => (
         <View key={label} style={stepStl.stepWrapper}>
-          <View
-            style={[
-              stepStl.dot,
-              index <= currentStep && stepStl.dotActive,
-              index < currentStep && stepStl.dotCompleted,
-            ]}
-          >
-            <Text
-              style={[
-                stepStl.dotText,
-                index <= currentStep && stepStl.dotTextActive,
-              ]}
-            >
-              {index < currentStep ? '\u2713' : String(index + 1)}
-            </Text>
+          <View style={[stepStl.dot, index <= currentStep && stepStl.dotActive, index < currentStep && stepStl.dotCompleted]}>
+            <Text style={[stepStl.dotText, index <= currentStep && stepStl.dotTextActive]}>{index < currentStep ? '\u2713' : String(index + 1)}</Text>
           </View>
-          <Text
-            style={[
-              stepStl.label,
-              index <= currentStep && stepStl.labelActive,
-            ]}
-          >
-            {label}
-          </Text>
-          {index < steps.length - 1 && (
-            <View
-              style={[
-                stepStl.connector,
-                index < currentStep && stepStl.connectorActive,
-              ]}
-            />
-          )}
+          <Text style={[stepStl.label, index <= currentStep && stepStl.labelActive]}>{label}</Text>
+          {index < steps.length - 1 && <View style={[stepStl.connector, index < currentStep && stepStl.connectorActive]} />}
         </View>
       ))}
     </View>
-  )
+  );
 }
 
 const createStepStyles = (c: Colors) =>
@@ -94,14 +68,14 @@ const createStepStyles = (c: Colors) =>
       alignItems: 'center',
       justifyContent: 'center',
       paddingVertical: 16,
-      paddingHorizontal: 20,
+      paddingHorizontal: 28,
       backgroundColor: c.card,
       borderBottomWidth: 1,
-      borderBottomColor: c.border,
+      borderBottomColor: c.border
     },
     stepWrapper: {
       flexDirection: 'row',
-      alignItems: 'center',
+      alignItems: 'center'
     },
     dot: {
       width: 28,
@@ -109,77 +83,73 @@ const createStepStyles = (c: Colors) =>
       borderRadius: 14,
       backgroundColor: c.border,
       justifyContent: 'center',
-      alignItems: 'center',
+      alignItems: 'center'
     },
     dotActive: {
-      backgroundColor: c.primary,
+      backgroundColor: c.primary
     },
     dotCompleted: {
-      backgroundColor: c.statusActive,
+      backgroundColor: c.statusActive
     },
     dotText: {
       fontSize: 12,
+      fontFamily: 'DMSans_700Bold',
       fontWeight: '700',
-      color: c.textMuted,
+      color: c.textMuted
     },
     dotTextActive: {
-      color: c.primaryText,
+      color: c.primaryText
     },
     label: {
       fontSize: 11,
+      fontFamily: 'DMSans_500Medium',
+      fontWeight: '500',
       color: c.textMuted,
       marginLeft: 4,
-      fontWeight: '500',
+      letterSpacing: 0.66,
     },
     labelActive: {
-      color: c.text,
+      color: c.text
     },
     connector: {
       width: 16,
       height: 2,
       backgroundColor: c.border,
-      marginHorizontal: 4,
+      marginHorizontal: 4
     },
     connectorActive: {
-      backgroundColor: c.statusActive,
-    },
-  })
+      backgroundColor: c.statusActive
+    }
+  });
 
 // ---------- Step 0: Select Client ----------
 
 function SelectClientStep() {
-  const draft = useInvoiceDraftStore()
-  const router = useRouter()
-  const { t } = useTranslation()
-  const { colors } = useTheme()
-  const s = useMemo(() => createStyles(colors), [colors])
-  const [clients, setClients] = useState<Client[]>([])
-  const [search, setSearch] = useState('')
+  const draft = useInvoiceDraftStore();
+  const router = useRouter();
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const s = useMemo(() => createStyles(colors), [colors]);
+  const [clients, setClients] = useState<Client[]>([]);
+  const [search, setSearch] = useState('');
 
   useEffect(() => {
-    const sub = database
-      .get<Client>('clients')
-      .query()
-      .observe()
-      .subscribe(setClients)
-    return () => sub.unsubscribe()
-  }, [])
+    const sub = database.get<Client>('clients').query().observe().subscribe(setClients);
+    return () => sub.unsubscribe();
+  }, []);
 
   const filtered = useMemo(() => {
-    if (!search.trim()) return clients
-    const q = search.toLowerCase()
+    if (!search.trim()) return clients;
+    const q = search.toLowerCase();
     return clients.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        (c.phone && c.phone.toLowerCase().includes(q)) ||
-        (c.email && c.email.toLowerCase().includes(q))
-    )
-  }, [clients, search])
+      (c) => c.name.toLowerCase().includes(q) || (c.phone && c.phone.toLowerCase().includes(q)) || (c.email && c.email.toLowerCase().includes(q))
+    );
+  }, [clients, search]);
 
   const handleSelect = (client: Client) => {
-    draft.setClient(client.id, client.name, client.priceListId, client.salesmanId)
-    draft.nextStep()
-  }
+    draft.setClient(client.id, client.name, client.priceListId, client.salesmanId);
+    draft.nextStep();
+  };
 
   return (
     <View style={s.stepContainer}>
@@ -208,9 +178,7 @@ function SelectClientStep() {
 
       {draft.clientId && (
         <View style={s.selectedBanner}>
-          <Text style={s.selectedBannerText}>
-            {t('createInvoice.selected', { name: draft.clientName ?? '' })}
-          </Text>
+          <Text style={s.selectedBannerText}>{t('createInvoice.selected', { name: draft.clientName ?? '' })}</Text>
         </View>
       )}
 
@@ -221,34 +189,25 @@ function SelectClientStep() {
         contentContainerStyle={s.clientList}
         renderItem={({ item }) => (
           <TouchableOpacity
-            style={[
-              s.clientCard,
-              draft.clientId === item.id && s.clientCardSelected,
-            ]}
+            style={[s.clientCard, draft.clientId === item.id && s.clientCardSelected]}
             onPress={() => handleSelect(item)}
             activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel={`${t('createInvoice.selectClient')} ${item.name}`}
           >
             <View style={s.clientAvatar}>
-              <Text style={s.clientAvatarText}>
-                {item.name.charAt(0).toUpperCase()}
-              </Text>
+              <Text style={s.clientAvatarText}>{item.name.charAt(0).toUpperCase()}</Text>
             </View>
             <View style={s.clientInfo}>
               <Text style={s.clientCardName}>{item.name}</Text>
-              {item.phone && (
-                <Text style={s.clientCardDetail}>{item.phone}</Text>
-              )}
+              {item.phone && <Text style={s.clientCardDetail}>{item.phone}</Text>}
               {item.email && (
                 <Text style={s.clientCardDetail} numberOfLines={1}>
                   {item.email}
                 </Text>
               )}
             </View>
-            {draft.clientId === item.id && (
-              <Text style={s.checkmark}>{'\u2713'}</Text>
-            )}
+            {draft.clientId === item.id && <Text style={s.checkmark}>{'\u2713'}</Text>}
           </TouchableOpacity>
         )}
         ListEmptyComponent={
@@ -258,62 +217,50 @@ function SelectClientStep() {
         }
       />
     </View>
-  )
+  );
 }
 
 // ---------- Step 1: Add Products ----------
 
 function AddProductsStep() {
-  const draft = useInvoiceDraftStore()
-  const { store } = useAuthStore()
-  const { t } = useTranslation()
-  const { colors } = useTheme()
-  const s = useMemo(() => createStyles(colors), [colors])
-  const [products, setProducts] = useState<Product[]>([])
-  const [productStores, setProductStores] = useState<ProductStore[]>([])
-  const [taxRates, setTaxRates] = useState<TaxRate[]>([])
-  const [priceListProducts, setPriceListProducts] = useState<PriceListProduct[]>([])
-  const [search, setSearch] = useState('')
-  const [qtyModalVisible, setQtyModalVisible] = useState(false)
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
-  const [selectedPS, setSelectedPS] = useState<ProductStore | null>(null)
-  const [quantity, setQuantity] = useState('1')
+  const draft = useInvoiceDraftStore();
+  const { store } = useAuthStore();
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const s = useMemo(() => createStyles(colors), [colors]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [productStores, setProductStores] = useState<ProductStore[]>([]);
+  const [taxRates, setTaxRates] = useState<TaxRate[]>([]);
+  const [priceListProducts, setPriceListProducts] = useState<PriceListProduct[]>([]);
+  const [search, setSearch] = useState('');
+  const [qtyModalVisible, setQtyModalVisible] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [selectedPS, setSelectedPS] = useState<ProductStore | null>(null);
+  const [quantity, setQuantity] = useState('1');
 
   useEffect(() => {
-    const prodSub = database
-      .get<Product>('products')
-      .query(Q.where('is_active', true))
-      .observe()
-      .subscribe(setProducts)
+    const prodSub = database.get<Product>('products').query(Q.where('is_active', true)).observe().subscribe(setProducts);
 
-    const psSub = database
-      .get<ProductStore>('product_stores')
-      .query()
-      .observe()
-      .subscribe(setProductStores)
+    const psSub = database.get<ProductStore>('product_stores').query().observe().subscribe(setProductStores);
 
-    const taxSub = database
-      .get<TaxRate>('tax_rates')
-      .query()
-      .observe()
-      .subscribe(setTaxRates)
+    const taxSub = database.get<TaxRate>('tax_rates').query().observe().subscribe(setTaxRates);
 
     return () => {
-      prodSub.unsubscribe()
-      psSub.unsubscribe()
-      taxSub.unsubscribe()
-    }
-  }, [])
+      prodSub.unsubscribe();
+      psSub.unsubscribe();
+      taxSub.unsubscribe();
+    };
+  }, []);
 
   // Load price list products when we have a client with a price list
   useEffect(() => {
     if (!draft.clientPriceListId) {
-      setPriceListProducts([])
-      return
+      setPriceListProducts([]);
+      return;
     }
 
     if (__DEV__) {
-      console.log('[invoice:plp] Loading price list products for priceListId:', draft.clientPriceListId, 'storeId:', store?.id)
+      console.log('[invoice:plp] Loading price list products for priceListId:', draft.clientPriceListId, 'storeId:', store?.id);
     }
 
     const plpSub = database
@@ -322,106 +269,123 @@ function AddProductsStep() {
       .observe()
       .subscribe((results) => {
         if (__DEV__) {
-          console.log('[invoice:plp] Found', results.length, 'price list products')
-          results.forEach((r) => console.log('[invoice:plp]  -', r.productId, 'price:', r.price, 'storeId:', r.storeId))
+          console.log('[invoice:plp] Found', results.length, 'price list products');
+          results.forEach((r) => console.log('[invoice:plp]  -', r.productId, 'price:', r.price, 'storeId:', r.storeId));
         }
-        setPriceListProducts(results)
-      })
+        setPriceListProducts(results);
+      });
 
-    return () => plpSub.unsubscribe()
-  }, [draft.clientPriceListId])
+    return () => plpSub.unsubscribe();
+  }, [draft.clientPriceListId]);
 
   const getProductStoreInfo = (productId: string): ProductStore | undefined => {
-    return productStores.find(
-      (ps) => ps.productId === productId && ps.storeId === store?.id
-    )
-  }
+    return productStores.find((ps) => ps.productId === productId && ps.storeId === store?.id);
+  };
 
   const getPriceListProduct = (productId: string): PriceListProduct | undefined => {
-    return priceListProducts.find((plp) => plp.productId === productId)
-  }
+    return priceListProducts.find((plp) => plp.productId === productId);
+  };
 
   const getTaxRate = (taxRateId: string | null): TaxRate | undefined => {
-    if (!taxRateId) return undefined
-    return taxRates.find((tr) => tr.id === taxRateId)
-  }
+    if (!taxRateId) return undefined;
+    return taxRates.find((tr) => tr.id === taxRateId);
+  };
 
   // Resolve the effective price for a product using the 4-level waterfall
   const getResolvedPrice = (product: Product): { price: number; fromPriceList: boolean } => {
-    const ps = getProductStoreInfo(product.id)
-    const plp = getPriceListProduct(product.id)
-    const result = resolveProductPrice(
-      { base_price: product.basePrice },
-      ps ? { price: ps.price } : null,
-      plp ? { price: plp.price } : null
-    )
+    const ps = getProductStoreInfo(product.id);
+    const plp = getPriceListProduct(product.id);
+    const result = resolveProductPrice({ base_price: product.basePrice }, ps ? { price: ps.price } : null, plp ? { price: plp.price } : null);
     if (__DEV__) {
-      console.log('[invoice:price]', product.sku, '| base:', product.basePrice, '| ps:', ps?.price, '| plp:', plp?.price, '| resolved:', result.price, '| fromPL:', result.fromPriceList)
+      console.log(
+        '[invoice:price]',
+        product.sku,
+        '| base:',
+        product.basePrice,
+        '| ps:',
+        ps?.price,
+        '| plp:',
+        plp?.price,
+        '| resolved:',
+        result.price,
+        '| fromPL:',
+        result.fromPriceList
+      );
     }
-    return result
-  }
+    return result;
+  };
 
   const filtered = useMemo(() => {
-    if (!search.trim()) return products
-    return products.filter((p) =>
-      matchesKeywords(search, p.name, p.sku, p.barcode, p.description)
-    )
-  }, [products, search])
+    if (!search.trim()) return products;
+    return products.filter((p) => matchesKeywords(search, p.name, p.sku, p.barcode, p.description));
+  }, [products, search]);
 
   const handleTapProduct = (product: Product) => {
-    const ps = getProductStoreInfo(product.id)
-    setSelectedProduct(product)
-    setSelectedPS(ps || null)
-    setQuantity('1')
-    setQtyModalVisible(true)
-  }
+    const ps = getProductStoreInfo(product.id);
+    setSelectedProduct(product);
+    setSelectedPS(ps || null);
+    setQuantity('1');
+    setQtyModalVisible(true);
+  };
 
   const handleAddItem = () => {
-    if (!selectedProduct) return
+    if (!selectedProduct) return;
 
-    const qty = parseInt(quantity, 10)
+    const qty = parseInt(quantity, 10);
     if (isNaN(qty) || qty <= 0) {
-      Alert.alert(t('common.validation'), t('createInvoice.validQuantity'))
-      return
+      Alert.alert(t('common.validation'), t('createInvoice.validQuantity'));
+      return;
     }
 
-    const ps = selectedPS
-    const { price: unitPrice } = getResolvedPrice(selectedProduct)
-    const tax = getTaxRate(selectedProduct.taxRateId)
-    const taxRateValue = tax ? tax.taxRate : 0
-    const taxRateType = (tax?.calculationType as 'percentage' | 'fixed') || 'percentage'
+    // Check if product already exists — consolidate quantities
+    const existingIndex = draft.items.findIndex((item) => item.productId === selectedProduct.id);
 
-    const taxAmount = calculateTaxAmount(qty, unitPrice, 0, taxRateValue, taxRateType)
-    const total = calculateLineTotal(qty, unitPrice, 0, taxAmount)
+    if (existingIndex >= 0) {
+      const existing = draft.items[existingIndex];
+      const newQty = existing.quantity + qty;
+      const taxAmount = calculateTaxAmount(newQty, existing.unitPrice, existing.discountAmount, existing.taxRateValue, existing.taxRateType);
+      const total = calculateLineTotal(newQty, existing.unitPrice, existing.discountAmount, taxAmount);
+      draft.updateItem(existingIndex, { quantity: newQty, taxAmount, total });
+    } else {
+      const ps = selectedPS;
+      const { price: unitPrice } = getResolvedPrice(selectedProduct);
+      const tax = getTaxRate(selectedProduct.taxRateId);
+      const taxRateValue = tax ? tax.taxRate : 0;
+      const taxRateType = (tax?.calculationType as 'percentage' | 'fixed') || 'percentage';
 
-    draft.addItem({
-      productId: selectedProduct.id,
-      productName: selectedProduct.name,
-      sku: selectedProduct.sku,
-      description: selectedProduct.description,
-      quantity: qty,
-      unitPrice,
-      baseUnitPrice: selectedProduct.basePrice,
-      costPrice: ps?.cost ?? selectedProduct.baseCost,
-      discountAmount: 0,
-      taxAmount,
-      taxRate: taxRateValue,
-      taxRateId: selectedProduct.taxRateId,
-      taxRateValue,
-      taxRateType,
-      manualDiscountType: null,
-      manualDiscountValue: 0,
-      total,
-    })
+      const taxAmount = calculateTaxAmount(qty, unitPrice, 0, taxRateValue, taxRateType);
+      const total = calculateLineTotal(qty, unitPrice, 0, taxAmount);
 
-    setQtyModalVisible(false)
-    setSelectedProduct(null)
-    setSelectedPS(null)
-  }
+      draft.addItem({
+        productId: selectedProduct.id,
+        productName: selectedProduct.name,
+        productThumbUrl: selectedProduct.thumbUrl,
+        sku: selectedProduct.sku,
+        description: selectedProduct.description,
+        quantity: qty,
+        unitPrice,
+        baseUnitPrice: selectedProduct.basePrice,
+        costPrice: ps?.cost ?? selectedProduct.baseCost,
+        discountAmount: 0,
+        taxAmount,
+        taxRate: taxRateValue,
+        taxRateId: selectedProduct.taxRateId,
+        taxRateValue,
+        taxRateType,
+        manualDiscountType: null,
+        manualDiscountValue: 0,
+        total
+      });
+    }
+
+    setQtyModalVisible(false);
+    setSelectedProduct(null);
+    setSelectedPS(null);
+  };
 
   const isAlreadyAdded = (productId: string) => {
-    return draft.items.some((item) => item.productId === productId)
-  }
+    return draft.items.some((item) => item.productId === productId);
+  };
 
   return (
     <View style={s.stepContainer}>
@@ -455,9 +419,9 @@ function AddProductsStep() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={s.productList}
         renderItem={({ item }) => {
-          const ps = getProductStoreInfo(item.id)
-          const { price: displayPrice } = getResolvedPrice(item)
-          const added = isAlreadyAdded(item.id)
+          const ps = getProductStoreInfo(item.id);
+          const { price: displayPrice } = getResolvedPrice(item);
+          const added = isAlreadyAdded(item.id);
 
           return (
             <TouchableOpacity
@@ -467,24 +431,16 @@ function AddProductsStep() {
               accessibilityRole="button"
               accessibilityLabel={`${t('createInvoice.addProducts')} ${item.name}`}
             >
+              <Image source={item.thumbUrl ? { uri: item.thumbUrl } : PLACEHOLDER_IMAGE} style={s.productCardImage} />
               <View style={s.productCardInfo}>
                 <Text style={s.productCardName} numberOfLines={1}>
                   {item.name}
                 </Text>
-                {item.sku && (
-                  <Text style={s.productCardSku}>{item.sku}</Text>
-                )}
+                {item.sku && <Text style={s.productCardSku}>{item.sku}</Text>}
                 <View style={s.productCardMeta}>
-                  <Text style={s.productCardPrice}>
-                    {formatCurrency(displayPrice)}
-                  </Text>
+                  <Text style={s.productCardPrice}>{formatCurrency(displayPrice)}</Text>
                   {ps && !item.isService && (
-                    <Text
-                      style={[
-                        s.productCardStock,
-                        ps.quantity <= 0 && s.outOfStockText,
-                      ]}
-                    >
+                    <Text style={[s.productCardStock, ps.quantity <= 0 && s.outOfStockText]}>
                       {t('createInvoice.stockLabel', { count: ps.quantity })}
                     </Text>
                   )}
@@ -496,7 +452,7 @@ function AddProductsStep() {
                 </View>
               )}
             </TouchableOpacity>
-          )
+          );
         }}
         ListEmptyComponent={
           <View style={s.emptySmall}>
@@ -506,21 +462,15 @@ function AddProductsStep() {
       />
 
       {/* Quantity Modal */}
-      <Modal
-        visible={qtyModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setQtyModalVisible(false)}
-      >
+      <Modal visible={qtyModalVisible} transparent animationType="fade" onRequestClose={() => setQtyModalVisible(false)}>
         <View style={s.modalOverlay}>
           <View style={s.modalContent}>
-            <Text style={s.modalTitle}>
-              {selectedProduct?.name}
-            </Text>
+            {selectedProduct && (
+              <Image source={selectedProduct.thumbUrl ? { uri: selectedProduct.thumbUrl } : PLACEHOLDER_IMAGE} style={s.modalProductImage} />
+            )}
+            <Text style={s.modalTitle}>{selectedProduct?.name}</Text>
             {selectedPS && !selectedProduct?.isService && (
-              <Text style={s.modalSubtitle}>
-                {t('createInvoice.available', { count: selectedPS.quantity })}
-              </Text>
+              <Text style={s.modalSubtitle}>{t('createInvoice.available', { count: selectedPS.quantity })}</Text>
             )}
             <Text style={s.modalPrice}>
               {t('createInvoice.price', { amount: formatCurrency(selectedProduct ? getResolvedPrice(selectedProduct).price : 0) })}
@@ -531,8 +481,8 @@ function AddProductsStep() {
               <TouchableOpacity
                 style={s.qtyButton}
                 onPress={() => {
-                  const v = Math.max(1, parseInt(quantity, 10) - 1)
-                  setQuantity(String(isNaN(v) ? 1 : v))
+                  const v = Math.max(1, parseInt(quantity, 10) - 1);
+                  setQuantity(String(isNaN(v) ? 1 : v));
                 }}
                 accessibilityRole="button"
                 accessibilityLabel="-"
@@ -550,8 +500,8 @@ function AddProductsStep() {
               <TouchableOpacity
                 style={s.qtyButton}
                 onPress={() => {
-                  const v = parseInt(quantity, 10) + 1
-                  setQuantity(String(isNaN(v) ? 1 : v))
+                  const v = parseInt(quantity, 10) + 1;
+                  setQuantity(String(isNaN(v) ? 1 : v));
                 }}
                 accessibilityRole="button"
                 accessibilityLabel="+"
@@ -561,36 +511,34 @@ function AddProductsStep() {
             </View>
 
             <View style={s.modalActions}>
-              <TouchableOpacity
-                style={s.modalCancelButton}
-                onPress={() => setQtyModalVisible(false)}
-                accessibilityRole="button"
-              >
+              <TouchableOpacity style={s.modalCancelButton} onPress={() => setQtyModalVisible(false)} accessibilityRole="button">
                 <Text style={s.modalCancelText}>{t('common.cancel')}</Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                style={s.modalAddButton}
-                onPress={handleAddItem}
-                accessibilityRole="button"
-              >
-                <Text style={s.modalAddText}>{t('createInvoice.addToInvoice')}</Text>
+              <TouchableOpacity style={s.modalAddButton} onPress={handleAddItem} accessibilityRole="button">
+                <Text style={s.modalAddText}>{t('createInvoice.add')}</Text>
               </TouchableOpacity>
             </View>
           </View>
         </View>
       </Modal>
     </View>
-  )
+  );
 }
 
 // ---------- Step 2: Review ----------
 
 function ReviewStep() {
-  const draft = useInvoiceDraftStore()
-  const { t } = useTranslation()
-  const { colors } = useTheme()
-  const s = useMemo(() => createStyles(colors), [colors])
-  const [dueDateInput, setDueDateInput] = useState(draft.dueDate || '')
+  const draft = useInvoiceDraftStore();
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const s = useMemo(() => createStyles(colors), [colors]);
+  const invoiceCfg = useConfigStore((st) => st.config?.invoices);
+  const DUE_DAY_OPTIONS = [15, 30, 45, 60, 90] as const;
+  const [selectedDueDays, setSelectedDueDays] = useState<number | null>(null);
+
+  const discountEnabled = invoiceCfg?.discount_enabled ?? false;
+  const discountType = (invoiceCfg?.discount_type ?? 'percentage') as 'percentage' | 'fixed';
+  const predefinedRates = invoiceCfg?.predefined_discount_rates ?? [];
 
   const handleRemoveItem = (index: number) => {
     Alert.alert(t('createInvoice.removeItem'), t('createInvoice.removeItemConfirm'), [
@@ -598,53 +546,159 @@ function ReviewStep() {
       {
         text: t('common.remove'),
         style: 'destructive',
-        onPress: () => draft.removeItem(index),
-      },
-    ])
-  }
+        onPress: () => draft.removeItem(index)
+      }
+    ]);
+  };
+
+  const recalcLine = (index: number, qty: number, discountAmt: number, manualType: 'percentage' | 'fixed' | null, manualValue: number) => {
+    const item = draft.items[index];
+    const taxAmount = calculateTaxAmount(qty, item.unitPrice, discountAmt, item.taxRateValue, item.taxRateType);
+    const total = calculateLineTotal(qty, item.unitPrice, discountAmt, taxAmount);
+    draft.updateItem(index, {
+      quantity: qty,
+      discountAmount: discountAmt,
+      manualDiscountType: manualType,
+      manualDiscountValue: manualValue,
+      taxAmount,
+      total,
+    });
+  };
+
+  const handleChangeQty = (index: number, delta: number) => {
+    const item = draft.items[index];
+    const newQty = Math.max(1, item.quantity + delta);
+    const discountAmt = calculateDiscountAmount(newQty, item.unitPrice, item.manualDiscountType, item.manualDiscountValue);
+    recalcLine(index, newQty, discountAmt, item.manualDiscountType, item.manualDiscountValue);
+  };
+
+  const handleToggleDiscount = (index: number, rate: number) => {
+    const item = draft.items[index];
+    const isActive = item.manualDiscountType === discountType && item.manualDiscountValue === rate;
+    if (isActive) {
+      // Remove discount
+      recalcLine(index, item.quantity, 0, null, 0);
+    } else {
+      // Apply discount
+      const discountAmt = calculateDiscountAmount(item.quantity, item.unitPrice, discountType, rate);
+      recalcLine(index, item.quantity, discountAmt, discountType, rate);
+    }
+  };
 
   return (
-    <ScrollView
-      style={s.stepContainer}
-      contentContainerStyle={s.reviewContent}
-      keyboardShouldPersistTaps="handled"
-    >
-      <Text style={s.stepTitle}>{t('createInvoice.reviewInvoice')}</Text>
-
-      {/* Client */}
-      <View style={s.reviewSection}>
-        <Text style={s.reviewLabel}>{t('invoices.client')}</Text>
-        <Text style={s.reviewValue}>{draft.clientName}</Text>
+    <ScrollView style={s.stepContainer} contentContainerStyle={s.reviewContent} keyboardShouldPersistTaps="handled">
+      {/* Client Banner */}
+      <View style={s.reviewClientBanner}>
+        <Text style={s.reviewClientLabel}>{t('invoices.client')}</Text>
+        <Text style={s.reviewClientName}>{draft.clientName}</Text>
       </View>
 
-      {/* Items */}
+      {/* Order Items */}
       <View style={s.reviewSection}>
-        <Text style={s.reviewLabel}>
-          {t('invoices.items', { count: draft.items.length })}
-        </Text>
+        <Text style={s.reviewLabel}>{t('invoices.items', { count: draft.items.length })}</Text>
+
         {draft.items.map((item, index) => (
-          <View key={index} style={s.reviewItem}>
-            <View style={s.reviewItemInfo}>
-              <Text style={s.reviewItemName}>{item.productName}</Text>
-              <Text style={s.reviewItemDetail}>
-                {item.quantity} x {formatCurrency(item.unitPrice)}
-                {item.taxRate > 0 ? ` + ${item.taxRate}% ${t('invoices.tax').toLowerCase()}` : ''}
-              </Text>
-            </View>
-            <View style={s.reviewItemRight}>
-              <Text style={s.reviewItemTotal}>
-                {formatCurrency(item.total)}
-              </Text>
+          <View key={index} style={s.reviewItemCard}>
+            {/* Top row: image + info + remove */}
+            <View style={s.reviewItemHeader}>
+              <Image
+                source={item.productThumbUrl ? { uri: item.productThumbUrl } : PLACEHOLDER_IMAGE}
+                style={s.reviewItemImage}
+              />
+              <View style={s.reviewItemMeta}>
+                <Text style={s.reviewItemName} numberOfLines={2}>{item.productName}</Text>
+                {item.sku && <Text style={s.reviewItemSku}>SKU: {item.sku}</Text>}
+                <Text style={s.reviewItemUnitPrice}>
+                  {formatCurrency(item.unitPrice)}
+                  {item.taxRate > 0 ? ` + ${item.taxRate}%` : ''}
+                </Text>
+              </View>
               <TouchableOpacity
                 onPress={() => handleRemoveItem(index)}
+                style={s.reviewRemoveBtn}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 accessibilityRole="button"
                 accessibilityLabel={`${t('common.remove')} ${item.productName}`}
               >
-                <Text style={s.removeText}>{t('common.remove')}</Text>
+                <Text style={s.reviewRemoveText}>×</Text>
               </TouchableOpacity>
             </View>
+
+            {/* Bottom row: qty stepper + line total */}
+            <View style={s.reviewItemFooter}>
+              <View style={s.reviewQtyRow}>
+                <TouchableOpacity
+                  style={s.reviewQtyBtn}
+                  onPress={() => handleChangeQty(index, -1)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Decrease ${item.productName}`}
+                >
+                  <Text style={s.reviewQtyBtnText}>−</Text>
+                </TouchableOpacity>
+                <Text style={s.reviewQtyValue}>{item.quantity}</Text>
+                <TouchableOpacity
+                  style={s.reviewQtyBtn}
+                  onPress={() => handleChangeQty(index, 1)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Increase ${item.productName}`}
+                >
+                  <Text style={s.reviewQtyBtnText}>+</Text>
+                </TouchableOpacity>
+              </View>
+              <Text style={s.reviewItemTotal}>{formatCurrency(item.total)}</Text>
+            </View>
+
+            {/* Discount chips */}
+            {discountEnabled && predefinedRates.length > 0 && (
+              <View style={s.discountRow}>
+                {predefinedRates.map((rate) => {
+                  const isActive = item.manualDiscountType === discountType && item.manualDiscountValue === rate;
+                  return (
+                    <TouchableOpacity
+                      key={rate}
+                      style={[s.discountChip, isActive && s.discountChipActive]}
+                      onPress={() => handleToggleDiscount(index, rate)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isActive }}
+                    >
+                      <Text style={[s.discountChipText, isActive && s.discountChipTextActive]}>
+                        {discountType === 'percentage' ? `${rate}%` : formatCurrency(rate)}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+                {item.discountAmount > 0 && (
+                  <Text style={s.discountApplied}>−{formatCurrency(item.discountAmount)}</Text>
+                )}
+              </View>
+            )}
+            {!discountEnabled && item.discountAmount > 0 && (
+              <Text style={s.discountApplied}>−{formatCurrency(item.discountAmount)} {t('invoices.discount').toLowerCase()}</Text>
+            )}
           </View>
         ))}
+      </View>
+
+      {/* Totals Summary Card */}
+      <View style={s.totalsCard}>
+        <View style={s.totalLine}>
+          <Text style={s.totalLineLabel}>{t('invoices.subtotal')}</Text>
+          <Text style={s.totalLineValue}>{formatCurrency(draft.subtotal)}</Text>
+        </View>
+        {draft.discountAmount > 0 && (
+          <View style={s.totalLine}>
+            <Text style={s.totalLineLabel}>{t('invoices.discount')}</Text>
+            <Text style={[s.totalLineValue, s.discountValue]}>−{formatCurrency(draft.discountAmount)}</Text>
+          </View>
+        )}
+        <View style={s.totalLine}>
+          <Text style={s.totalLineLabel}>{t('invoices.tax')}</Text>
+          <Text style={s.totalLineValue}>{formatCurrency(draft.taxAmount)}</Text>
+        </View>
+        <View style={[s.totalLine, s.grandTotalLine]}>
+          <Text style={s.grandTotalLabel}>{t('invoices.total')}</Text>
+          <Text style={s.grandTotalValue}>{formatCurrency(draft.total)}</Text>
+        </View>
       </View>
 
       {/* Payment Type */}
@@ -652,63 +706,53 @@ function ReviewStep() {
         <Text style={s.reviewLabel}>{t('createInvoice.paymentType')}</Text>
         <View style={s.paymentToggle}>
           <TouchableOpacity
-            style={[
-              s.paymentOption,
-              draft.paymentType === 'cash' && s.paymentOptionActive,
-            ]}
+            style={[s.paymentOption, draft.paymentType === 'cash' && s.paymentOptionActive]}
             onPress={() => draft.setPaymentType('cash')}
             accessibilityRole="radio"
             accessibilityState={{ selected: draft.paymentType === 'cash' }}
           >
-            <Text
-              style={[
-                s.paymentOptionText,
-                draft.paymentType === 'cash' && s.paymentOptionTextActive,
-              ]}
-            >
-              {t('invoices.cash')}
-            </Text>
+            <Text style={[s.paymentOptionText, draft.paymentType === 'cash' && s.paymentOptionTextActive]}>{t('invoices.cash')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[
-              s.paymentOption,
-              draft.paymentType === 'credit' && s.paymentOptionActive,
-            ]}
+            style={[s.paymentOption, draft.paymentType === 'credit' && s.paymentOptionActive]}
             onPress={() => draft.setPaymentType('credit')}
             accessibilityRole="radio"
             accessibilityState={{ selected: draft.paymentType === 'credit' }}
           >
-            <Text
-              style={[
-                s.paymentOptionText,
-                draft.paymentType === 'credit' && s.paymentOptionTextActive,
-              ]}
-            >
-              {t('invoices.credit')}
-            </Text>
+            <Text style={[s.paymentOptionText, draft.paymentType === 'credit' && s.paymentOptionTextActive]}>{t('invoices.credit')}</Text>
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* Due Date (credit only) */}
+      {/* Due Days (credit only) */}
       {draft.paymentType === 'credit' && (
         <View style={s.reviewSection}>
-          <Text style={s.reviewLabel}>{t('createInvoice.dueDateLabel')}</Text>
-          <TextInput
-            style={s.input}
-            placeholder="YYYY-MM-DD"
-            placeholderTextColor={colors.placeholder}
-            value={dueDateInput}
-            onChangeText={(text) => {
-              setDueDateInput(text)
-              if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
-                draft.setDueDate(text)
-              }
-            }}
-            keyboardType="numbers-and-punctuation"
-            accessibilityLabel={t('createInvoice.dueDateLabel')}
-          />
-          <Text style={s.helperText}>{t('createInvoice.dueDateFormat')}</Text>
+          <Text style={s.reviewLabel}>{t('createInvoice.dueDaysLabel')}</Text>
+          <View style={s.dueDaysRow}>
+            {DUE_DAY_OPTIONS.map((days) => {
+              const isSelected = selectedDueDays === days;
+              return (
+                <TouchableOpacity
+                  key={days}
+                  style={[s.dueDayChip, isSelected && s.dueDayChipSelected]}
+                  onPress={() => {
+                    setSelectedDueDays(days);
+                    const due = new Date();
+                    due.setDate(due.getDate() + days);
+                    const yyyy = due.getFullYear();
+                    const mm = String(due.getMonth() + 1).padStart(2, '0');
+                    const dd = String(due.getDate()).padStart(2, '0');
+                    draft.setDueDate(`${yyyy}-${mm}-${dd}`);
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Text style={[s.dueDayChipText, isSelected && s.dueDayChipTextSelected]}>
+                    {days} {t('createInvoice.days')}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </View>
       )}
 
@@ -727,53 +771,20 @@ function ReviewStep() {
           accessibilityLabel={t('invoices.notes')}
         />
       </View>
-
-      {/* Totals */}
-      <View style={s.totalsCard}>
-        <View style={s.totalLine}>
-          <Text style={s.totalLineLabel}>{t('invoices.subtotal')}</Text>
-          <Text style={s.totalLineValue}>
-            {formatCurrency(draft.subtotal)}
-          </Text>
-        </View>
-        {draft.discountAmount > 0 && (
-          <View style={s.totalLine}>
-            <Text style={s.totalLineLabel}>{t('invoices.discount')}</Text>
-            <Text style={[s.totalLineValue, s.discountValue]}>
-              -{formatCurrency(draft.discountAmount)}
-            </Text>
-          </View>
-        )}
-        <View style={s.totalLine}>
-          <Text style={s.totalLineLabel}>{t('invoices.tax')}</Text>
-          <Text style={s.totalLineValue}>
-            {formatCurrency(draft.taxAmount)}
-          </Text>
-        </View>
-        <View style={[s.totalLine, s.grandTotalLine]}>
-          <Text style={s.grandTotalLabel}>{t('invoices.total')}</Text>
-          <Text style={s.grandTotalValue}>
-            {formatCurrency(draft.total)}
-          </Text>
-        </View>
-      </View>
     </ScrollView>
-  )
+  );
 }
 
 // ---------- Step 3: Confirm ----------
 
 function ConfirmStep({ onSave, isSaving }: { onSave: () => void; isSaving: boolean }) {
-  const draft = useInvoiceDraftStore()
-  const { t } = useTranslation()
-  const { colors } = useTheme()
-  const s = useMemo(() => createStyles(colors), [colors])
+  const draft = useInvoiceDraftStore();
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const s = useMemo(() => createStyles(colors), [colors]);
 
   return (
-    <ScrollView
-      style={s.stepContainer}
-      contentContainerStyle={s.confirmContent}
-    >
+    <ScrollView style={s.stepContainer} contentContainerStyle={s.confirmContent}>
       <Text style={s.stepTitle}>{t('createInvoice.confirmInvoice')}</Text>
 
       <View style={s.confirmCard}>
@@ -791,9 +802,7 @@ function ConfirmStep({ onSave, isSaving }: { onSave: () => void; isSaving: boole
 
         <View style={s.confirmRow}>
           <Text style={s.confirmLabel}>{t('createInvoice.payment')}</Text>
-          <Text style={s.confirmValue}>
-            {draft.paymentType === 'cash' ? t('invoices.cash') : t('invoices.credit')}
-          </Text>
+          <Text style={s.confirmValue}>{draft.paymentType === 'cash' ? t('invoices.cash') : t('invoices.credit')}</Text>
         </View>
 
         {draft.paymentType === 'credit' && draft.dueDate && (
@@ -805,16 +814,12 @@ function ConfirmStep({ onSave, isSaving }: { onSave: () => void; isSaving: boole
 
         <View style={[s.confirmRow, s.confirmTotalRow]}>
           <Text style={s.confirmTotalLabel}>{t('invoices.total')}</Text>
-          <Text style={s.confirmTotalValue}>
-            {formatCurrency(draft.total)}
-          </Text>
+          <Text style={s.confirmTotalValue}>{formatCurrency(draft.total)}</Text>
         </View>
       </View>
 
       <View style={s.confirmNote}>
-        <Text style={s.confirmNoteText}>
-          {t('createInvoice.draftSaveNote')}
-        </Text>
+        <Text style={s.confirmNoteText}>{t('createInvoice.draftSaveNote')}</Text>
       </View>
 
       <TouchableOpacity
@@ -823,124 +828,125 @@ function ConfirmStep({ onSave, isSaving }: { onSave: () => void; isSaving: boole
         disabled={isSaving}
         activeOpacity={0.8}
         accessibilityRole="button"
-        accessibilityLabel={t('createInvoice.saveDraft')}
+        accessibilityLabel={t('createInvoice.save')}
       >
-        <Text style={s.saveButtonText}>
-          {isSaving ? t('common.saving') : t('createInvoice.saveDraft')}
-        </Text>
+        <Text style={s.saveButtonText}>{isSaving ? t('common.saving') : t('common.save')}</Text>
       </TouchableOpacity>
     </ScrollView>
-  )
+  );
 }
 
 // ---------- Main Create Screen ----------
 
 export default function CreateInvoiceScreen() {
-  const router = useRouter()
-  const draft = useInvoiceDraftStore()
-  const authStore = useAuthStore()
-  const { t } = useTranslation()
-  const { isConnected } = useNetworkStatus()
-  const { colors } = useTheme()
-  const styles = useMemo(() => createStyles(colors), [colors])
-  const [isSaving, setIsSaving] = useState(false)
+  const router = useRouter();
+  const draft = useInvoiceDraftStore();
+  const authStore = useAuthStore();
+  const { t } = useTranslation();
+  const { isConnected } = useNetworkStatus();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const [isSaving, setIsSaving] = useState(false);
 
   // Reset draft when mounting fresh
   useEffect(() => {
-    draft.reset()
-  }, [])
+    draft.reset();
+  }, []);
 
   const handleSave = async () => {
-    setIsSaving(true)
+    setIsSaving(true);
 
     try {
       await database.write(async () => {
+        const now = new Date();
+        const draftNumber = `Borrador-${now.getFullYear()}-${String(now.getDate()).padStart(2, '0')}${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
+
         const invoice = await database.get<Invoice>('invoices').create((inv: any) => {
-          inv.clientId = draft.clientId
-          inv.storeId = authStore.store?.id ?? ''
-          inv.status = 'draft'
-          inv.paymentType = draft.paymentType
-          inv.issueDate = toISODate()
-          inv.dueDate = draft.dueDate
-          inv.subtotal = draft.subtotal
-          inv.taxAmount = draft.taxAmount
-          inv.discountAmount = draft.discountAmount
-          inv.total = draft.total
-          inv.balance = draft.total
-          inv.notes = draft.notes
-          inv.salesmanId = draft.salesmanId
-          inv.isLocal = true
-        })
+          inv.invoiceNumber = draftNumber;
+          inv.clientId = draft.clientId;
+          inv.storeId = authStore.store?.id ?? '';
+          inv.status = 'draft';
+          inv.paymentType = draft.paymentType;
+          inv.issueDate = toISODate();
+          inv.dueDate = draft.dueDate;
+          inv.subtotal = draft.subtotal;
+          inv.taxAmount = draft.taxAmount;
+          inv.discountAmount = draft.discountAmount;
+          inv.total = draft.total;
+          inv.balance = draft.total;
+          inv.notes = draft.notes;
+          inv.salesmanId = draft.salesmanId;
+          inv.isLocal = true;
+        });
 
         for (const item of draft.items) {
           await database.get<InvoiceItem>('invoice_items').create((ii: any) => {
-            ii.invoiceId = invoice.id
-            ii.productId = item.productId
-            ii.sku = item.sku
-            ii.description = item.description
-            ii.quantity = item.quantity
-            ii.unitPrice = item.unitPrice
-            ii.baseUnitPrice = item.baseUnitPrice
-            ii.costPrice = item.costPrice
-            ii.discountAmount = item.discountAmount
-            ii.taxAmount = item.taxAmount
-            ii.total = item.total
-            ii.taxRateId = item.taxRateId
-            ii.taxRateValue = item.taxRateValue
-            ii.taxRateType = item.taxRateType
-            ii.manualDiscountType = item.manualDiscountType
-            ii.manualDiscountValue = item.manualDiscountValue
-          })
+            ii.invoiceId = invoice.id;
+            ii.productId = item.productId;
+            ii.sku = item.sku;
+            ii.description = item.description;
+            ii.quantity = item.quantity;
+            ii.unitPrice = item.unitPrice;
+            ii.baseUnitPrice = item.baseUnitPrice;
+            ii.costPrice = item.costPrice;
+            ii.discountAmount = item.discountAmount;
+            ii.taxAmount = item.taxAmount;
+            ii.total = item.total;
+            ii.taxRateId = item.taxRateId;
+            ii.taxRateValue = item.taxRateValue;
+            ii.taxRateType = item.taxRateType;
+            ii.manualDiscountType = item.manualDiscountType;
+            ii.manualDiscountValue = item.manualDiscountValue;
+          });
         }
-      })
+      });
 
-      draft.reset()
-      if (!isConnected) {
-        showToast(t('common.savedOffline'), 'info')
+      draft.reset();
+      if (isConnected) {
+        runSync().catch(() => {});
+      } else {
+        showToast(t('common.savedOffline'), 'info');
       }
-      router.replace('/(tabs)/invoices')
+      router.replace('/(tabs)/invoices');
     } catch (error) {
-      console.error('Failed to save invoice:', error)
-      Alert.alert(t('common.error'), t('createInvoice.saveFailed'))
+      console.error('Failed to save invoice:', error);
+      Alert.alert(t('common.error'), t('createInvoice.saveFailed'));
     } finally {
-      setIsSaving(false)
+      setIsSaving(false);
     }
-  }
+  };
 
   const canGoNext = () => {
     switch (draft.step) {
       case 0:
-        return !!draft.clientId
+        return !!draft.clientId;
       case 1:
-        return draft.items.length > 0
+        return draft.items.length > 0;
       case 2:
-        if (draft.paymentType === 'credit' && !draft.dueDate) return false
-        return true
+        if (draft.paymentType === 'credit' && !draft.dueDate) return false;
+        return true;
       default:
-        return true
+        return true;
     }
-  }
+  };
 
   const renderStep = () => {
     switch (draft.step) {
       case 0:
-        return <SelectClientStep />
+        return <SelectClientStep />;
       case 1:
-        return <AddProductsStep />
+        return <AddProductsStep />;
       case 2:
-        return <ReviewStep />
+        return <ReviewStep />;
       case 3:
-        return <ConfirmStep onSave={handleSave} isSaving={isSaving} />
+        return <ConfirmStep onSave={handleSave} isSaving={isSaving} />;
       default:
-        return null
+        return null;
     }
-  }
+  };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={styles.flex}>
         <Stack.Screen
           options={{
@@ -949,23 +955,19 @@ export default function CreateInvoiceScreen() {
               <TouchableOpacity
                 onPress={() => {
                   if (draft.step > 0 || draft.items.length > 0) {
-                    Alert.alert(
-                      t('createInvoice.discardTitle'),
-                      t('createInvoice.discardMessage'),
-                      [
-                        { text: t('createInvoice.keepEditing'), style: 'cancel' },
-                        {
-                          text: t('common.discard'),
-                          style: 'destructive',
-                          onPress: () => {
-                            draft.reset()
-                            router.back()
-                          },
-                        },
-                      ]
-                    )
+                    Alert.alert(t('createInvoice.discardTitle'), t('createInvoice.discardMessage'), [
+                      { text: t('createInvoice.keepEditing'), style: 'cancel' },
+                      {
+                        text: t('common.discard'),
+                        style: 'destructive',
+                        onPress: () => {
+                          draft.reset();
+                          router.back();
+                        }
+                      }
+                    ]);
                   } else {
-                    router.back()
+                    router.back();
                   }
                 }}
                 accessibilityRole="button"
@@ -973,7 +975,7 @@ export default function CreateInvoiceScreen() {
               >
                 <Text style={styles.cancelButton}>{t('common.cancel')}</Text>
               </TouchableOpacity>
-            ),
+            )
           }}
         />
 
@@ -985,22 +987,14 @@ export default function CreateInvoiceScreen() {
         {draft.step < 3 && (
           <View style={styles.navBar}>
             {draft.step > 0 ? (
-              <TouchableOpacity
-                style={styles.backButton}
-                onPress={draft.prevStep}
-                accessibilityRole="button"
-                accessibilityLabel={t('common.back')}
-              >
+              <TouchableOpacity style={styles.backButton} onPress={draft.prevStep} accessibilityRole="button" accessibilityLabel={t('common.back')}>
                 <Text style={styles.backButtonText}>{t('common.back')}</Text>
               </TouchableOpacity>
             ) : (
               <View />
             )}
             <TouchableOpacity
-              style={[
-                styles.nextButton,
-                !canGoNext() && styles.nextButtonDisabled,
-              ]}
+              style={[styles.nextButton, !canGoNext() && styles.nextButtonDisabled]}
               onPress={draft.nextStep}
               disabled={!canGoNext()}
               activeOpacity={0.8}
@@ -1013,7 +1007,7 @@ export default function CreateInvoiceScreen() {
         )}
       </View>
     </KeyboardAvoidingView>
-  )
+  );
 }
 
 // ---------- Styles ----------
@@ -1022,195 +1016,227 @@ const createStyles = (c: Colors) =>
   StyleSheet.create({
     flex: {
       flex: 1,
-      backgroundColor: c.bgSecondary,
+      backgroundColor: c.bgSecondary
     },
     cancelButton: {
       fontSize: 16,
-      color: c.danger,
+      fontFamily: 'DMSans_500Medium',
       fontWeight: '500',
-      paddingLeft: 4,
+      color: c.danger,
+      paddingLeft: 4
     },
     stepContainer: {
       flex: 1,
-      paddingHorizontal: 16,
-      paddingTop: 16,
+      paddingHorizontal: 28,
+      paddingTop: 16
     },
     stepHeader: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      marginBottom: 12,
+      marginBottom: 12
     },
     stepTitle: {
       fontSize: 20,
+      fontFamily: 'DMSans_700Bold',
       fontWeight: '700',
       color: c.text,
       marginBottom: 12,
+      letterSpacing: -0.8,
     },
     quickCreateButton: {
       paddingHorizontal: 12,
       paddingVertical: 6,
       backgroundColor: c.badge,
-      borderRadius: 8,
+      borderRadius: 8
     },
     quickCreateText: {
       fontSize: 13,
+      fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
-      color: c.primary,
+      color: c.primary
     },
     searchInput: {
-      backgroundColor: c.bg,
-      borderRadius: 10,
+      backgroundColor: c.bgSecondary,
+      borderRadius: 16,
       borderWidth: 1,
       borderColor: c.border,
       paddingHorizontal: 16,
       paddingVertical: 12,
       fontSize: 15,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
       color: c.text,
-      marginBottom: 12,
+      marginBottom: 12
     },
     selectedBanner: {
       backgroundColor: c.badge,
       paddingHorizontal: 12,
       paddingVertical: 8,
       borderRadius: 8,
-      marginBottom: 12,
+      marginBottom: 12
     },
     selectedBannerText: {
       fontSize: 14,
+      fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
-      color: c.statusActive,
+      color: c.statusActive
     },
     clientList: {
       gap: 8,
-      paddingBottom: 16,
+      paddingBottom: 16
     },
     clientCard: {
       flexDirection: 'row',
       alignItems: 'center',
       backgroundColor: c.card,
-      borderRadius: 10,
+      borderRadius: 22,
       padding: 14,
       borderWidth: 1,
       borderColor: c.border,
     },
     clientCardSelected: {
-      borderColor: c.primary,
       backgroundColor: c.badge,
+      borderWidth: 2,
+      borderColor: c.primary
     },
     clientAvatar: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
+      width: 48,
+      height: 48,
+      borderRadius: 24,
       backgroundColor: c.primary,
       justifyContent: 'center',
       alignItems: 'center',
-      marginRight: 12,
+      marginRight: 12
     },
     clientAvatarText: {
       fontSize: 16,
+      fontFamily: 'DMSans_700Bold',
       fontWeight: '700',
-      color: c.primaryText,
+      color: c.primaryText
     },
     clientInfo: {
-      flex: 1,
+      flex: 1
     },
     clientCardName: {
       fontSize: 15,
+      fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
       color: c.text,
-      marginBottom: 2,
+      marginBottom: 2
     },
     clientCardDetail: {
       fontSize: 13,
-      color: c.textSecondary,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
+      color: c.textSecondary
     },
     checkmark: {
       fontSize: 20,
+      fontFamily: 'DMSans_700Bold',
       fontWeight: '700',
       color: c.primary,
-      marginLeft: 8,
+      marginLeft: 8
     },
     itemsSummary: {
       backgroundColor: c.badge,
       paddingHorizontal: 12,
       paddingVertical: 10,
       borderRadius: 8,
-      marginBottom: 12,
+      marginBottom: 12
     },
     itemsSummaryText: {
       fontSize: 14,
+      fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
       color: c.primary,
-      textAlign: 'center',
+      textAlign: 'center'
     },
     productList: {
       gap: 8,
-      paddingBottom: 16,
+      paddingBottom: 16
     },
     productCard: {
       flexDirection: 'row',
       alignItems: 'center',
       backgroundColor: c.card,
-      borderRadius: 10,
+      borderRadius: 22,
       padding: 14,
       borderWidth: 1,
       borderColor: c.border,
     },
     productCardAdded: {
+      borderWidth: 2,
       borderColor: c.statusActive,
-      backgroundColor: c.badge,
+      backgroundColor: c.badge
+    },
+    productCardImage: {
+      width: 44,
+      height: 44,
+      borderRadius: 14,
+      backgroundColor: c.bgSecondary,
+      marginRight: 12
     },
     productCardInfo: {
-      flex: 1,
+      flex: 1
     },
     productCardName: {
       fontSize: 15,
+      fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
       color: c.text,
-      marginBottom: 2,
+      marginBottom: 2
     },
     productCardSku: {
       fontSize: 12,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
       color: c.textMuted,
-      marginBottom: 4,
+      marginBottom: 4
     },
     productCardMeta: {
       flexDirection: 'row',
       gap: 12,
-      alignItems: 'center',
+      alignItems: 'center'
     },
     productCardPrice: {
       fontSize: 15,
+      fontFamily: 'DMSans_700Bold',
       fontWeight: '700',
-      color: c.primary,
+      color: c.primary
     },
     productCardStock: {
       fontSize: 12,
-      color: c.textSecondary,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
+      color: c.textSecondary
     },
     outOfStockText: {
-      color: c.danger,
+      color: c.danger
     },
     addedBadge: {
       backgroundColor: c.badge,
       paddingHorizontal: 8,
       paddingVertical: 4,
-      borderRadius: 6,
-      marginLeft: 8,
+      borderRadius: 20,
+      marginLeft: 8
     },
     addedBadgeText: {
       fontSize: 11,
+      fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
       color: c.statusActive,
+      letterSpacing: 0.66,
     },
     emptySmall: {
       alignItems: 'center',
-      paddingVertical: 40,
+      paddingVertical: 40
     },
     emptySmallText: {
       fontSize: 14,
-      color: c.textMuted,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
+      color: c.textMuted
     },
 
     // Quantity Modal
@@ -1219,270 +1245,451 @@ const createStyles = (c: Colors) =>
       backgroundColor: c.overlay,
       justifyContent: 'center',
       alignItems: 'center',
-      padding: 32,
+      padding: 32
     },
     modalContent: {
       backgroundColor: c.card,
-      borderRadius: 16,
+      borderRadius: 20,
       padding: 24,
       width: '100%',
       maxWidth: 360,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    modalProductImage: {
+      width: 200,
+      height: 200,
+      borderRadius: 16,
+      backgroundColor: c.bgSecondary,
+      alignSelf: 'center' as const,
+      marginBottom: 12
     },
     modalTitle: {
-      fontSize: 18,
-      fontWeight: '700',
+      fontSize: 14,
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600',
       color: c.text,
       marginBottom: 4,
+      textAlign: 'center' as const
     },
     modalSubtitle: {
       fontSize: 13,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
       color: c.textSecondary,
-      marginBottom: 4,
+      marginBottom: 4
     },
     modalPrice: {
       fontSize: 15,
+      fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
       color: c.primary,
-      marginBottom: 20,
+      marginBottom: 20
     },
     modalLabel: {
-      fontSize: 14,
-      fontWeight: '600',
-      color: c.textSecondary,
-      marginBottom: 8,
+      fontSize: 11,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
+      color: c.textMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 0.88,
+      marginBottom: 8
     },
     qtyRow: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
-      marginBottom: 24,
+      marginBottom: 24
     },
     qtyButton: {
       width: 44,
       height: 44,
-      borderRadius: 10,
+      borderRadius: 14,
       backgroundColor: c.bgSecondary,
       justifyContent: 'center',
       alignItems: 'center',
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: c.border
     },
     qtyButtonText: {
       fontSize: 22,
+      fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
-      color: c.textSecondary,
+      color: c.textSecondary
     },
     qtyInput: {
       flex: 1,
       backgroundColor: c.bg,
-      borderRadius: 10,
+      borderRadius: 14,
       borderWidth: 1,
       borderColor: c.border,
       paddingVertical: 10,
       paddingHorizontal: 16,
       fontSize: 18,
+      fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
-      color: c.text,
+      color: c.text
     },
     modalActions: {
       flexDirection: 'row',
-      gap: 12,
+      gap: 12
     },
     modalCancelButton: {
       flex: 1,
       paddingVertical: 14,
-      borderRadius: 10,
+      borderRadius: 18,
       backgroundColor: c.bgSecondary,
       alignItems: 'center',
+      borderWidth: 1,
+      borderColor: c.border,
     },
     modalCancelText: {
       fontSize: 15,
+      fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
-      color: c.textSecondary,
+      color: c.textSecondary
     },
     modalAddButton: {
       flex: 1,
       paddingVertical: 14,
-      borderRadius: 10,
+      borderRadius: 18,
       backgroundColor: c.primary,
-      alignItems: 'center',
+      alignItems: 'center'
     },
     modalAddText: {
       fontSize: 15,
+      fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
-      color: c.primaryText,
+      color: c.primaryText
     },
 
     // Review Step
     reviewContent: {
-      paddingBottom: 32,
+      paddingBottom: 32
     },
-    reviewSection: {
-      marginBottom: 20,
-    },
-    reviewLabel: {
-      fontSize: 14,
-      fontWeight: '600',
-      color: c.textSecondary,
-      textTransform: 'uppercase',
-      letterSpacing: 0.5,
-      marginBottom: 8,
-    },
-    reviewValue: {
-      fontSize: 16,
-      fontWeight: '600',
-      color: c.text,
-    },
-    reviewItem: {
+    reviewClientBanner: {
       flexDirection: 'row',
-      justifyContent: 'space-between',
       alignItems: 'center',
       backgroundColor: c.card,
-      borderRadius: 10,
+      borderRadius: 14,
       padding: 14,
-      marginBottom: 8,
+      marginBottom: 20,
       borderWidth: 1,
       borderColor: c.border,
     },
-    reviewItemInfo: {
+    reviewClientLabel: {
+      fontSize: 13,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
+      color: c.textSecondary,
+      marginRight: 8,
+    },
+    reviewClientName: {
+      fontSize: 15,
+      fontFamily: 'DMSans_700Bold',
+      fontWeight: '700',
+      color: c.text,
       flex: 1,
-      marginRight: 12,
+    },
+    reviewSection: {
+      marginBottom: 20
+    },
+    reviewLabel: {
+      fontSize: 11,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
+      color: c.textMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 0.88,
+      marginBottom: 10
+    },
+    reviewItemCard: {
+      backgroundColor: c.card,
+      borderRadius: 20,
+      padding: 14,
+      marginBottom: 10,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    reviewItemHeader: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+    },
+    reviewItemImage: {
+      width: 56,
+      height: 56,
+      borderRadius: 14,
+      backgroundColor: c.bgSecondary,
+    },
+    reviewItemMeta: {
+      flex: 1,
+      marginLeft: 12,
+      marginRight: 8,
     },
     reviewItemName: {
-      fontSize: 14,
+      fontSize: 15,
+      fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
       color: c.text,
       marginBottom: 2,
     },
-    reviewItemDetail: {
+    reviewItemSku: {
+      fontSize: 12,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
+      color: c.textMuted,
+      marginBottom: 2,
+    },
+    reviewItemUnitPrice: {
       fontSize: 13,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
       color: c.textSecondary,
     },
-    reviewItemRight: {
-      alignItems: 'flex-end',
+    reviewRemoveBtn: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: c.bgSecondary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    reviewRemoveText: {
+      fontSize: 18,
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600',
+      color: c.textMuted,
+      lineHeight: 20,
+    },
+    reviewItemFooter: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: 12,
+      paddingTop: 12,
+      borderTopWidth: 1,
+      borderTopColor: c.borderLight,
+    },
+    reviewQtyRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: c.bgSecondary,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    reviewQtyBtn: {
+      width: 36,
+      height: 36,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    reviewQtyBtnText: {
+      fontSize: 18,
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600',
+      color: c.text,
+    },
+    reviewQtyValue: {
+      fontSize: 15,
+      fontFamily: 'DMSans_700Bold',
+      fontWeight: '700',
+      color: c.text,
+      minWidth: 32,
+      textAlign: 'center',
+      borderLeftWidth: 1,
+      borderRightWidth: 1,
+      borderColor: c.border,
+      paddingVertical: 6,
     },
     reviewItemTotal: {
-      fontSize: 15,
+      fontSize: 17,
+      fontFamily: 'DMSans_700Bold',
       fontWeight: '700',
-      color: c.primary,
-      marginBottom: 4,
+      color: c.text,
     },
-    removeText: {
+    discountRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      gap: 6,
+      marginTop: 10,
+      paddingTop: 10,
+      borderTopWidth: 1,
+      borderTopColor: c.borderLight,
+    },
+    discountChip: {
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 20,
+      backgroundColor: c.bgSecondary,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    discountChipActive: {
+      backgroundColor: c.primary,
+      borderColor: c.primary,
+    },
+    discountChipText: {
       fontSize: 12,
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600',
+      color: c.textSecondary,
+    },
+    discountChipTextActive: {
+      color: c.primaryText,
+    },
+    discountApplied: {
+      fontSize: 12,
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600',
       color: c.danger,
-      fontWeight: '500',
     },
     paymentToggle: {
       flexDirection: 'row',
-      gap: 12,
+      gap: 12
     },
     paymentOption: {
       flex: 1,
       paddingVertical: 14,
-      borderRadius: 10,
+      borderRadius: 18,
       backgroundColor: c.card,
       borderWidth: 1,
       borderColor: c.border,
-      alignItems: 'center',
+      alignItems: 'center'
     },
     paymentOptionActive: {
       backgroundColor: c.primary,
-      borderColor: c.primary,
+      borderColor: c.primary
     },
     paymentOptionText: {
       fontSize: 15,
+      fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
-      color: c.textSecondary,
+      color: c.textSecondary
     },
     paymentOptionTextActive: {
-      color: c.primaryText,
+      color: c.primaryText
     },
     input: {
-      backgroundColor: c.bg,
-      borderRadius: 10,
+      backgroundColor: c.bgSecondary,
+      borderRadius: 14,
       borderWidth: 1,
       borderColor: c.border,
       paddingHorizontal: 16,
       paddingVertical: 12,
       fontSize: 15,
-      color: c.text,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
+      color: c.text
     },
     textArea: {
       minHeight: 80,
-      paddingTop: 12,
+      paddingTop: 12
     },
     helperText: {
       fontSize: 12,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
       color: c.textMuted,
-      marginTop: 4,
+      marginTop: 4
+    },
+    dueDaysRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+      marginTop: 4
+    },
+    dueDayChip: {
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.card
+    },
+    dueDayChipSelected: {
+      backgroundColor: c.primary,
+      borderColor: c.primary
+    },
+    dueDayChipText: {
+      fontSize: 14,
+      fontFamily: 'DMSans_500Medium',
+      fontWeight: '500',
+      color: c.text
+    },
+    dueDayChipTextSelected: {
+      color: c.primaryText
     },
     totalsCard: {
       backgroundColor: c.card,
-      borderRadius: 12,
+      borderRadius: 20,
       padding: 16,
       marginTop: 8,
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: 0.05,
-      shadowRadius: 4,
-      elevation: 1,
+      borderWidth: 1,
+      borderColor: c.border,
     },
     totalLine: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      paddingVertical: 8,
+      paddingVertical: 8
     },
     totalLineLabel: {
       fontSize: 14,
-      color: c.textSecondary,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
+      color: c.textSecondary
     },
     totalLineValue: {
       fontSize: 14,
+      fontFamily: 'DMSans_500Medium',
       fontWeight: '500',
-      color: c.text,
+      color: c.text
     },
     discountValue: {
-      color: c.danger,
+      color: c.danger
     },
     grandTotalLine: {
       marginTop: 4,
       paddingTop: 12,
       borderTopWidth: 2,
-      borderTopColor: c.border,
+      borderTopColor: c.border
     },
     grandTotalLabel: {
       fontSize: 16,
+      fontFamily: 'DMSans_700Bold',
       fontWeight: '700',
-      color: c.text,
+      color: c.text
     },
     grandTotalValue: {
       fontSize: 22,
+      fontFamily: 'DMSans_700Bold',
       fontWeight: '700',
       color: c.primary,
+      letterSpacing: -0.88,
     },
 
     // Confirm Step
     confirmContent: {
-      paddingBottom: 32,
+      paddingBottom: 32
     },
     confirmCard: {
       backgroundColor: c.card,
-      borderRadius: 12,
+      borderRadius: 20,
       padding: 20,
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: 0.05,
-      shadowRadius: 4,
-      elevation: 1,
-      marginBottom: 16,
+      borderWidth: 1,
+      borderColor: c.border,
+      marginBottom: 16
     },
     confirmDraftNumber: {
       fontSize: 18,
+      fontFamily: 'DMSans_700Bold',
       fontWeight: '700',
       color: c.text,
       marginBottom: 16,
       textAlign: 'center',
+      letterSpacing: -0.8,
     },
     confirmRow: {
       flexDirection: 'row',
@@ -1490,59 +1697,68 @@ const createStyles = (c: Colors) =>
       alignItems: 'center',
       paddingVertical: 10,
       borderBottomWidth: 1,
-      borderBottomColor: c.borderLight,
+      borderBottomColor: c.borderLight
     },
     confirmLabel: {
       fontSize: 14,
-      color: c.textSecondary,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
+      color: c.textSecondary
     },
     confirmValue: {
       fontSize: 14,
+      fontFamily: 'DMSans_500Medium',
       fontWeight: '500',
-      color: c.text,
+      color: c.text
     },
     confirmTotalRow: {
       borderBottomWidth: 0,
       marginTop: 4,
       paddingTop: 12,
       borderTopWidth: 2,
-      borderTopColor: c.border,
+      borderTopColor: c.border
     },
     confirmTotalLabel: {
       fontSize: 16,
+      fontFamily: 'DMSans_700Bold',
       fontWeight: '700',
-      color: c.text,
+      color: c.text
     },
     confirmTotalValue: {
       fontSize: 22,
+      fontFamily: 'DMSans_700Bold',
       fontWeight: '700',
       color: c.primary,
+      letterSpacing: -0.88,
     },
     confirmNote: {
       backgroundColor: c.badge,
-      borderRadius: 10,
+      borderRadius: 14,
       padding: 16,
-      marginBottom: 24,
+      marginBottom: 24
     },
     confirmNoteText: {
       fontSize: 13,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
       color: c.primary,
       lineHeight: 20,
-      textAlign: 'center',
+      textAlign: 'center'
     },
     saveButton: {
       backgroundColor: c.primary,
-      borderRadius: 12,
-      paddingVertical: 16,
-      alignItems: 'center',
+      borderRadius: 18,
+      paddingVertical: 18,
+      alignItems: 'center'
     },
     saveButtonDisabled: {
-      opacity: 0.5,
+      opacity: 0.5
     },
     saveButtonText: {
       color: c.primaryText,
       fontSize: 16,
-      fontWeight: '600',
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600'
     },
 
     // Navigation Bar
@@ -1550,7 +1766,7 @@ const createStyles = (c: Colors) =>
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      paddingHorizontal: 16,
+      paddingHorizontal: 28,
       paddingVertical: 12,
       backgroundColor: c.card,
       borderTopWidth: 1,
@@ -1559,26 +1775,30 @@ const createStyles = (c: Colors) =>
     backButton: {
       paddingHorizontal: 20,
       paddingVertical: 12,
-      borderRadius: 10,
+      borderRadius: 18,
       backgroundColor: c.bgSecondary,
+      borderWidth: 1,
+      borderColor: c.border,
     },
     backButtonText: {
       fontSize: 15,
+      fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
-      color: c.textSecondary,
+      color: c.textSecondary
     },
     nextButton: {
       paddingHorizontal: 32,
-      paddingVertical: 12,
-      borderRadius: 10,
-      backgroundColor: c.primary,
+      paddingVertical: 14,
+      borderRadius: 18,
+      backgroundColor: c.primary
     },
     nextButtonDisabled: {
-      opacity: 0.4,
+      opacity: 0.4
     },
     nextButtonText: {
       fontSize: 15,
+      fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
-      color: c.primaryText,
-    },
-  })
+      color: c.primaryText
+    }
+  });

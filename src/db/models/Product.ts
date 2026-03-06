@@ -20,6 +20,17 @@ export default class Product extends Model {
   @field('category_id') categoryId!: string | null
   @field('tax_rate_id') taxRateId!: string | null
   @field('is_active') isActive!: boolean
+  @text('images_json') imagesJson!: string | null
+
+  get images(): Array<{ id: number; url: string; thumb: string }> {
+    if (!this.imagesJson) return []
+    try { return JSON.parse(this.imagesJson) } catch { return [] }
+  }
+
+  get thumbUrl(): string | null {
+    const imgs = this.images
+    return imgs.length > 0 ? imgs[0].thumb : null
+  }
 
   @children('product_stores') productStores!: any
   @children('invoice_items') invoiceItems!: any

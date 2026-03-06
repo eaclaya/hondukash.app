@@ -15,6 +15,7 @@ import { database } from '@/db'
 import { useTranslation } from '@/i18n'
 import { useConfigStore } from '@/stores/config'
 import { useNetworkStatus } from '@/hooks/useNetworkStatus'
+import { runSync } from '@/sync/engine'
 import { showToast } from '@/components/Toast'
 import LocationPicker from '@/components/LocationPicker'
 import { useTheme } from '@/theme'
@@ -72,6 +73,12 @@ export default function CreateClientScreen() {
       if (city.trim()) addressObj.city = city.trim()
       if (state.trim()) addressObj.state = state.trim()
 
+      // Merge location coords into address object for the API
+      if (locationCoords) {
+        addressObj.lat = String(locationCoords.lat)
+        addressObj.lng = String(locationCoords.lng)
+      }
+
       await database.write(async () => {
         await database.get<Client>('clients').create((client) => {
           client.name = name.trim()
@@ -92,7 +99,10 @@ export default function CreateClientScreen() {
         })
       })
 
-      if (!isConnected) {
+      if (isConnected) {
+        // Fire-and-forget: sync immediately so record gets pushed to server
+        runSync().catch(() => {})
+      } else {
         showToast(t('common.savedOffline'), 'info')
       }
       router.back()
@@ -395,16 +405,20 @@ const createStyles = (c: Colors) =>
       backgroundColor: c.bgSecondary,
     },
     content: {
-      padding: 16,
+      paddingHorizontal: 28,
+      paddingTop: 20,
       paddingBottom: 40,
     },
     fieldGroup: {
       marginBottom: 16,
     },
     label: {
-      fontSize: 14,
-      fontWeight: '600',
-      color: c.textSecondary,
+      fontSize: 11,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
+      color: c.textMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 0.88,
       marginBottom: 6,
     },
     required: {
@@ -412,12 +426,14 @@ const createStyles = (c: Colors) =>
     },
     input: {
       backgroundColor: c.card,
-      borderRadius: 10,
+      borderRadius: 14,
       borderWidth: 1,
       borderColor: c.border,
-      paddingHorizontal: 16,
-      paddingVertical: 12,
+      paddingHorizontal: 18,
+      paddingVertical: 14,
       fontSize: 15,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
       color: c.text,
     },
     typeSelector: {
@@ -426,9 +442,9 @@ const createStyles = (c: Colors) =>
     },
     typeOption: {
       flex: 1,
-      paddingVertical: 12,
+      paddingVertical: 14,
       paddingHorizontal: 12,
-      borderRadius: 10,
+      borderRadius: 14,
       backgroundColor: c.card,
       borderWidth: 1,
       borderColor: c.border,
@@ -440,6 +456,7 @@ const createStyles = (c: Colors) =>
     },
     typeOptionText: {
       fontSize: 14,
+      fontFamily: 'DMSans_500Medium',
       fontWeight: '500',
       color: c.textSecondary,
     },
@@ -456,7 +473,7 @@ const createStyles = (c: Colors) =>
     pickerChip: {
       paddingHorizontal: 16,
       paddingVertical: 10,
-      borderRadius: 10,
+      borderRadius: 14,
       backgroundColor: c.card,
       borderWidth: 1,
       borderColor: c.border,
@@ -467,6 +484,7 @@ const createStyles = (c: Colors) =>
     },
     pickerChipText: {
       fontSize: 14,
+      fontFamily: 'DMSans_500Medium',
       fontWeight: '500',
       color: c.textSecondary,
     },
@@ -478,12 +496,15 @@ const createStyles = (c: Colors) =>
       marginBottom: 16,
       paddingTop: 16,
       borderTopWidth: 1,
-      borderTopColor: c.border,
+      borderTopColor: c.borderLight,
     },
     sectionTitle: {
-      fontSize: 16,
-      fontWeight: '600',
-      color: c.text,
+      fontSize: 11,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
+      color: c.textMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 0.88,
     },
     rowFields: {
       flexDirection: 'row',
@@ -491,8 +512,8 @@ const createStyles = (c: Colors) =>
     },
     saveButton: {
       backgroundColor: c.primary,
-      borderRadius: 12,
-      paddingVertical: 16,
+      borderRadius: 18,
+      paddingVertical: 18,
       alignItems: 'center',
       marginTop: 16,
     },
@@ -502,6 +523,7 @@ const createStyles = (c: Colors) =>
     saveButtonText: {
       color: c.primaryText,
       fontSize: 16,
+      fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
     },
   })

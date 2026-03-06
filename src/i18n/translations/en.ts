@@ -1,4 +1,4 @@
-import type { Translations } from './es'
+import type { Translations } from './es';
 
 const en: Translations = {
   common: {
@@ -18,6 +18,7 @@ const en: Translations = {
     remove: 'Remove',
     discard: 'Discard',
     savedOffline: 'Saved locally, will sync once you have internet connection',
+    deleted: 'Deleted successfully'
   },
 
   status: {
@@ -29,13 +30,13 @@ const en: Translations = {
     cancelled: 'Cancelled',
     active: 'Active',
     inactive: 'Inactive',
-    notSynced: 'Not synced',
+    notSynced: 'Not synced'
   },
 
   clientTypes: {
     individual: 'Individual',
     company: 'Company',
-    contact: 'Contact',
+    contact: 'Contact'
   },
 
   tabs: {
@@ -43,7 +44,7 @@ const en: Translations = {
     invoices: 'Invoices',
     clients: 'Clients',
     products: 'Products',
-    settings: 'Settings',
+    settings: 'Settings'
   },
 
   auth: {
@@ -65,7 +66,7 @@ const en: Translations = {
     changeBusinessCode: 'Change business code',
     businessCodeMissing: 'Please enter a business code first.',
     loginFailed: 'Login failed. Please check your credentials.',
-    signOutConfirm: 'Are you sure you want to sign out?',
+    signOutConfirm: 'Are you sure you want to sign out?'
   },
 
   qrScan: {
@@ -78,11 +79,14 @@ const en: Translations = {
     invalidQR: 'Invalid QR code. Make sure to scan the correct code from the web panel.',
     scanFailed: 'Failed to process QR code. Please try again.',
     processing: 'Processing...',
-    tryAgain: 'Try Again',
+    tryAgain: 'Try Again'
   },
 
   home: {
     greeting: 'Hello, {name}',
+    goodMorning: 'Good morning',
+    goodAfternoon: 'Good afternoon',
+    goodEvening: 'Good evening',
     lastSync: 'Last sync: {time}',
     notSyncedYet: 'Not synced yet',
     syncStatus: 'Sync Status',
@@ -98,12 +102,24 @@ const en: Translations = {
     newClient: 'New Client',
     products: 'Products',
     invoices: 'Invoices',
+    totalRevenue: 'Total Revenue',
+    pending: 'Pending',
+    overdue: 'Overdue',
+    total: 'total',
+    thisMonth: 'this month',
+    active: 'active',
+    paid: 'Paid',
+    recentInvoices: 'Recent Invoices',
+    seeAll: 'See all',
+    createNewInvoice: 'Create New Invoice',
   },
 
   invoices: {
     title: 'Invoices',
     noInvoices: 'No invoices yet',
     noInvoicesHint: 'Tap the + button to create your first invoice',
+    noInvoicesSearch: 'Try adjusting your search terms',
+    searchPlaceholder: 'Search by invoice number or client...',
     unknownClient: 'Unknown Client',
     due: 'Due:',
     createNew: 'Create new invoice',
@@ -127,6 +143,8 @@ const en: Translations = {
     tax: 'Tax',
     total: 'Total',
     notes: 'Notes',
+    deleteTitle: 'Delete Invoice',
+    deleteConfirm: 'Are you sure you want to delete this invoice? This cannot be undone.'
   },
 
   clients: {
@@ -182,6 +200,8 @@ const en: Translations = {
     locationPermissionDenied: 'Location permission was denied',
     locationError: 'Could not get location. Try again.',
     noLocation: 'No location pinned',
+    deleteTitle: 'Delete Client',
+    deleteConfirm: 'Are you sure you want to delete this client? This cannot be undone.'
   },
 
   products: {
@@ -192,6 +212,9 @@ const en: Translations = {
     searchPlaceholder: 'Search products by name, SKU, or barcode...',
     service: 'Service',
     inStock: 'In stock',
+    outOfStock: 'Out of stock',
+    listView: 'List view',
+    cardView: 'Card view',
     all: 'All',
     product: 'Product',
     productNotFound: 'Product not found',
@@ -217,7 +240,7 @@ const en: Translations = {
     none: 'None',
     salePrice: 'Sale Price',
     listPrices: 'List Prices',
-    noListPrices: 'No list prices configured',
+    noListPrices: 'No list prices configured'
   },
 
   settings: {
@@ -259,7 +282,7 @@ const en: Translations = {
     theme: 'Theme',
     system: 'System',
     light: 'Light',
-    dark: 'Dark',
+    dark: 'Dark'
   },
 
   createInvoice: {
@@ -290,24 +313,27 @@ const en: Translations = {
     paymentType: 'Payment Type',
     dueDateLabel: 'Due Date',
     dueDateFormat: 'Format: YYYY-MM-DD',
+    dueDaysLabel: 'Credit Term',
+    days: 'days',
     notesOptional: 'Notes (optional)',
     notesPlaceholder: 'Add notes to this invoice...',
     confirmInvoice: 'Confirm Invoice',
     payment: 'Payment',
     draftSaveNote: 'This invoice will be saved as a draft and synced to the server when connected.',
     saveDraft: 'Save Draft',
+    save: 'Save',
     discardTitle: 'Discard Invoice?',
     discardMessage: 'Any unsaved changes will be lost.',
     keepEditing: 'Keep Editing',
-    saveFailed: 'Failed to save invoice. Please try again.',
+    saveFailed: 'Failed to save invoice. Please try again.'
   },
 
   time: {
     justNow: 'just now',
     minutesAgo: '{count}m ago',
     hoursAgo: '{count}h ago',
-    daysAgo: '{count}d ago',
-  },
-}
+    daysAgo: '{count}d ago'
+  }
+};
 
-export default en
+export default en;

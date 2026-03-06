@@ -51,7 +51,8 @@
         {
           "locationWhenInUsePermission": "Permite acceder a tu ubicación para guardar la posición del cliente."
         }
-      ]
+      ],
+      "expo-font"
     ],
     "extra": {
       "router": {},

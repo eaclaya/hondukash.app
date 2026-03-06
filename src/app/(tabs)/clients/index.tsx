@@ -1,27 +1,19 @@
-import { useState, useEffect, useMemo } from 'react'
-import {
-  View,
-  Text,
-  TextInput,
-  FlatList,
-  TouchableOpacity,
-  StyleSheet,
-  ActivityIndicator,
-} from 'react-native'
-import { Stack, useRouter } from 'expo-router'
-import { database } from '@/db'
-import { useTranslation } from '@/i18n'
-import { useTheme, type Colors } from '@/theme'
-import type Client from '@/db/models/Client'
+import { useState, useEffect, useMemo } from 'react';
+import { View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import { Stack, useRouter } from 'expo-router';
+import { database } from '@/db';
+import { useTranslation } from '@/i18n';
+import { useTheme, type Colors } from '@/theme';
+import type Client from '@/db/models/Client';
 
 export default function ClientsScreen() {
-  const router = useRouter()
-  const { t } = useTranslation()
-  const { colors } = useTheme()
-  const styles = useMemo(() => createStyles(colors), [colors])
-  const [clients, setClients] = useState<Client[]>([])
-  const [search, setSearch] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
+  const router = useRouter();
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const [clients, setClients] = useState<Client[]>([]);
+  const [search, setSearch] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     const sub = database
@@ -29,41 +21,41 @@ export default function ClientsScreen() {
       .query()
       .observe()
       .subscribe((records) => {
-        setClients(records)
-        setIsLoading(false)
-      })
+        setClients(records);
+        setIsLoading(false);
+      });
 
-    return () => sub.unsubscribe()
-  }, [])
+    return () => sub.unsubscribe();
+  }, []);
 
   const filteredClients = useMemo(() => {
-    if (!search.trim()) return clients
+    if (!search.trim()) return clients;
 
-    const query = search.toLowerCase()
+    const query = search.toLowerCase();
     return clients.filter(
       (c) =>
         c.name.toLowerCase().includes(query) ||
         (c.phone && c.phone.toLowerCase().includes(query)) ||
         (c.email && c.email.toLowerCase().includes(query)) ||
         (c.taxId && c.taxId.toLowerCase().includes(query))
-    )
-  }, [clients, search])
+    );
+  }, [clients, search]);
 
   const getTypeBadge = (type: string) => {
     switch (type) {
       case 'company':
-        return { label: t('clientTypes.company'), bg: colors.badge, color: colors.badgeText }
+        return { label: t('clientTypes.company'), bg: colors.badge, color: colors.badgeText };
       case 'individual':
-        return { label: t('clientTypes.individual'), bg: colors.badge, color: colors.badgeText }
+        return { label: t('clientTypes.individual'), bg: colors.badge, color: colors.badgeText };
       case 'contact':
-        return { label: t('clientTypes.contact'), bg: colors.badge, color: colors.badgeText }
+        return { label: t('clientTypes.contact'), bg: colors.badge, color: colors.badgeText };
       default:
-        return { label: type, bg: colors.badge, color: colors.badgeText }
+        return { label: type, bg: colors.badge, color: colors.badgeText };
     }
-  }
+  };
 
   const renderClient = ({ item }: { item: Client }) => {
-    const badge = getTypeBadge(item.type)
+    const badge = getTypeBadge(item.type);
 
     return (
       <TouchableOpacity
@@ -75,23 +67,17 @@ export default function ClientsScreen() {
       >
         <View style={styles.cardHeader}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>
-              {item.name.charAt(0).toUpperCase()}
-            </Text>
+            <Text style={styles.avatarText}>{item.name.charAt(0).toUpperCase()}</Text>
           </View>
           <View style={styles.cardInfo}>
             <View style={styles.nameRow}>
               <Text style={styles.clientName} numberOfLines={1}>
                 {item.name}
               </Text>
-              {item.isLocal && (
-                <View style={styles.unsyncedDot} />
-              )}
+              {item.isLocal && <View style={styles.unsyncedDot} />}
             </View>
             <View style={[styles.typeBadge, { backgroundColor: badge.bg }]}>
-              <Text style={[styles.typeBadgeText, { color: badge.color }]}>
-                {badge.label}
-              </Text>
+              <Text style={[styles.typeBadgeText, { color: badge.color }]}>{badge.label}</Text>
             </View>
           </View>
         </View>
@@ -113,23 +99,19 @@ export default function ClientsScreen() {
           )}
         </View>
       </TouchableOpacity>
-    )
-  }
+    );
+  };
 
   const renderEmpty = () => {
-    if (isLoading) return null
+    if (isLoading) return null;
     return (
       <View style={styles.emptyContainer}>
         <Text style={styles.emptyIcon}>C</Text>
         <Text style={styles.emptyTitle}>{t('clients.noClients')}</Text>
-        <Text style={styles.emptySubtitle}>
-          {search.trim()
-            ? t('clients.noClientsSearch')
-            : t('clients.noClientsHint')}
-        </Text>
+        <Text style={styles.emptySubtitle}>{search.trim() ? t('clients.noClientsSearch') : t('clients.noClientsHint')}</Text>
       </View>
-    )
-  }
+    );
+  };
 
   return (
     <View style={styles.container}>
@@ -160,6 +142,7 @@ export default function ClientsScreen() {
           data={filteredClients}
           keyExtractor={(item) => item.id}
           renderItem={renderClient}
+          extraData={clients}
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={renderEmpty}
           showsVerticalScrollIndicator={false}
@@ -177,166 +160,179 @@ export default function ClientsScreen() {
         <Text style={styles.fabIcon}>+</Text>
       </TouchableOpacity>
     </View>
-  )
+  );
 }
 
-const createStyles = (c: Colors) => StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: c.bgSecondary,
-  },
-  searchContainer: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 12,
-    backgroundColor: c.bg,
-    borderBottomWidth: 1,
-    borderBottomColor: c.border,
-  },
-  searchInput: {
-    backgroundColor: c.bgSecondary,
-    borderRadius: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: c.text,
-  },
-  listContent: {
-    padding: 16,
-    paddingBottom: 100,
-    gap: 12,
-  },
-  card: {
-    backgroundColor: c.card,
-    borderRadius: 12,
-    padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: c.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-  },
-  avatarText: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: c.primaryText,
-  },
-  cardInfo: {
-    flex: 1,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 4,
-  },
-  clientName: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: c.text,
-    flex: 1,
-  },
-  unsyncedDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: c.statusInactive,
-  },
-  typeBadge: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  typeBadgeText: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  contactInfo: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: c.borderLight,
-    gap: 6,
-  },
-  contactRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  contactLabel: {
-    fontSize: 13,
-    color: c.textMuted,
-  },
-  contactValue: {
-    fontSize: 13,
-    color: c.text,
-    fontWeight: '500',
-    flex: 1,
-    textAlign: 'right',
-    marginLeft: 16,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  emptyContainer: {
-    alignItems: 'center',
-    paddingTop: 60,
-    paddingHorizontal: 32,
-  },
-  emptyIcon: {
-    fontSize: 48,
-    fontWeight: '700',
-    color: c.textMuted,
-    marginBottom: 16,
-  },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: c.text,
-    marginBottom: 8,
-  },
-  emptySubtitle: {
-    fontSize: 14,
-    color: c.textMuted,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  fab: {
-    position: 'absolute',
-    right: 20,
-    bottom: 24,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: c.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: c.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
-  },
-  fabIcon: {
-    fontSize: 28,
-    fontWeight: '400',
-    color: c.primaryText,
-    marginTop: -2,
-  },
-})
+const createStyles = (c: Colors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: c.bgSecondary
+    },
+    searchContainer: {
+      paddingHorizontal: 28,
+      paddingTop: 12,
+      paddingBottom: 12,
+      backgroundColor: c.bg,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border
+    },
+    searchInput: {
+      backgroundColor: c.bgSecondary,
+      borderRadius: 16,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      fontSize: 15,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
+      color: c.text,
+      borderWidth: 1,
+      borderColor: c.border
+    },
+    listContent: {
+      paddingHorizontal: 28,
+      paddingTop: 20,
+      paddingBottom: 100,
+      gap: 12
+    },
+    card: {
+      backgroundColor: c.card,
+      borderRadius: 18,
+      padding: 18,
+      borderWidth: 1,
+      borderColor: c.border
+    },
+    cardHeader: {
+      flexDirection: 'row',
+      alignItems: 'center'
+    },
+    avatar: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: c.primary,
+      justifyContent: 'center',
+      alignItems: 'center',
+      marginRight: 12
+    },
+    avatarText: {
+      fontSize: 18,
+      fontFamily: 'DMSans_700Bold',
+      fontWeight: '700',
+      color: c.primaryText
+    },
+    cardInfo: {
+      flex: 1
+    },
+    nameRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      marginBottom: 4
+    },
+    clientName: {
+      fontSize: 16,
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600',
+      color: c.text,
+      letterSpacing: -0.3,
+      flex: 1
+    },
+    unsyncedDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: c.statusInactive
+    },
+    typeBadge: {
+      alignSelf: 'flex-start',
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderRadius: 20
+    },
+    typeBadgeText: {
+      fontSize: 11,
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600'
+    },
+    contactInfo: {
+      marginTop: 12,
+      paddingTop: 12,
+      borderTopWidth: 1,
+      borderTopColor: c.borderLight,
+      gap: 6
+    },
+    contactRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center'
+    },
+    contactLabel: {
+      fontSize: 13,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
+      color: c.textMuted
+    },
+    contactValue: {
+      fontSize: 13,
+      fontFamily: 'DMSans_500Medium',
+      fontWeight: '500',
+      color: c.text,
+      flex: 1,
+      textAlign: 'right',
+      marginLeft: 16
+    },
+    loadingContainer: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center'
+    },
+    emptyContainer: {
+      alignItems: 'center',
+      paddingTop: 60,
+      paddingHorizontal: 32
+    },
+    emptyIcon: {
+      fontSize: 48,
+      fontFamily: 'DMSans_700Bold',
+      fontWeight: '700',
+      color: c.textMuted,
+      marginBottom: 16
+    },
+    emptyTitle: {
+      fontSize: 18,
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600',
+      color: c.text,
+      letterSpacing: -0.3,
+      marginBottom: 8
+    },
+    emptySubtitle: {
+      fontSize: 14,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
+      color: c.textMuted,
+      textAlign: 'center',
+      lineHeight: 20
+    },
+    fab: {
+      position: 'absolute',
+      right: 28,
+      bottom: 24,
+      width: 56,
+      height: 56,
+      borderRadius: 18,
+      backgroundColor: c.primary,
+      justifyContent: 'center',
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: c.border
+    },
+    fabIcon: {
+      fontSize: 28,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
+      color: c.primaryText,
+      marginTop: -2
+    }
+  });

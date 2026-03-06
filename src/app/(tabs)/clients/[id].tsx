@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  Alert,
 } from 'react-native'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { database } from '@/db'
@@ -14,7 +15,7 @@ import { useTranslation } from '@/i18n'
 import { useConfigStore } from '@/stores/config'
 import { useTheme, type Colors } from '@/theme'
 import LocationPicker from '@/components/LocationPicker'
-import type Client from '@/db/models/Client'
+import { useClient } from '@/hooks/useClients'
 import type PriceList from '@/db/models/PriceList'
 
 export default function ClientDetailScreen() {
@@ -24,42 +25,46 @@ export default function ClientDetailScreen() {
   const { config } = useConfigStore()
   const { colors } = useTheme()
   const styles = useMemo(() => createStyles(colors), [colors])
-  const [client, setClient] = useState<Client | null>(null)
+  const { client, isLoading } = useClient(id)
   const [priceListName, setPriceListName] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
-    if (!id) return
+    if (!client?.priceListId) {
+      setPriceListName(null)
+      return
+    }
 
     let isMounted = true
+    database.get<PriceList>('price_lists').find(client.priceListId)
+      .then((pl) => { if (isMounted) setPriceListName(pl.name) })
+      .catch(() => { /* Price list may not exist locally */ })
 
-    async function loadClient() {
-      try {
-        const record = await database.get<Client>('clients').find(id)
-        if (!isMounted) return
-        setClient(record)
+    return () => { isMounted = false }
+  }, [client?.priceListId])
 
-        // Load price list name
-        if (record.priceListId) {
-          try {
-            const pl = await database.get<PriceList>('price_lists').find(record.priceListId)
-            if (isMounted) setPriceListName(pl.name)
-          } catch {
-            // Price list may not exist locally
-          }
-        }
-      } catch (error) {
-        console.error('Failed to load client:', error)
-      } finally {
-        if (isMounted) setIsLoading(false)
-      }
-    }
-
-    loadClient()
-    return () => {
-      isMounted = false
-    }
-  }, [id])
+  const handleDelete = () => {
+    Alert.alert(
+      t('clients.deleteTitle'),
+      t('clients.deleteConfirm'),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('common.delete'),
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await database.write(async () => {
+                await client!.markAsDeleted()
+              })
+              router.back()
+            } catch (error) {
+              console.error('Failed to delete client:', error)
+            }
+          },
+        },
+      ],
+    )
+  }
 
   const getSalesmanName = (salesmanId: string | null): string | null => {
     if (!salesmanId || !config?.salesman?.salesmen) return null
@@ -263,6 +268,12 @@ export default function ClientDetailScreen() {
           </View>
         </View>
       </View>
+
+      {client.isLocal && (
+        <TouchableOpacity style={styles.deleteButton} onPress={handleDelete}>
+          <Text style={styles.deleteButtonText}>{t('common.delete')}</Text>
+        </TouchableOpacity>
+      )}
     </ScrollView>
   )
 }
@@ -273,7 +284,8 @@ const createStyles = (c: Colors) => StyleSheet.create({
     backgroundColor: c.bgSecondary,
   },
   content: {
-    padding: 16,
+    paddingHorizontal: 28,
+    paddingTop: 20,
     paddingBottom: 40,
   },
   loadingContainer: {
@@ -284,11 +296,14 @@ const createStyles = (c: Colors) => StyleSheet.create({
   },
   errorText: {
     fontSize: 16,
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
     color: c.textSecondary,
     marginTop: 16,
   },
   editButton: {
     fontSize: 16,
+    fontFamily: 'DMSans_600SemiBold',
     fontWeight: '600',
     color: c.primary,
   },
@@ -307,13 +322,17 @@ const createStyles = (c: Colors) => StyleSheet.create({
   },
   avatarLargeText: {
     fontSize: 28,
+    fontFamily: 'DMSans_700Bold',
     fontWeight: '700',
     color: c.primaryText,
+    letterSpacing: -1.12,
   },
   clientName: {
     fontSize: 24,
+    fontFamily: 'DMSans_700Bold',
     fontWeight: '700',
     color: c.text,
+    letterSpacing: -0.88,
     marginBottom: 8,
     textAlign: 'center',
   },
@@ -324,43 +343,43 @@ const createStyles = (c: Colors) => StyleSheet.create({
   typeBadge: {
     paddingHorizontal: 12,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: 20,
   },
   typeBadgeText: {
     fontSize: 12,
+    fontFamily: 'DMSans_600SemiBold',
     fontWeight: '600',
   },
   unsyncedBadge: {
     backgroundColor: c.badge,
     paddingHorizontal: 12,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: 20,
   },
   unsyncedBadgeText: {
     fontSize: 12,
+    fontFamily: 'DMSans_600SemiBold',
     fontWeight: '600',
     color: c.badgeText,
   },
   section: {
-    marginBottom: 20,
+    marginBottom: 24,
   },
   sectionTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: c.textSecondary,
+    fontSize: 11,
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
+    color: c.textMuted,
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 8,
+    letterSpacing: 0.88,
+    marginBottom: 6,
   },
   infoCard: {
     backgroundColor: c.card,
-    borderRadius: 12,
-    padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 1,
+    borderRadius: 20,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: c.border,
   },
   infoRow: {
     flexDirection: 'row',
@@ -372,10 +391,13 @@ const createStyles = (c: Colors) => StyleSheet.create({
   },
   infoLabel: {
     fontSize: 14,
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
     color: c.textSecondary,
   },
   infoValue: {
     fontSize: 14,
+    fontFamily: 'DMSans_500Medium',
     fontWeight: '500',
     color: c.text,
     flex: 1,
@@ -384,6 +406,7 @@ const createStyles = (c: Colors) => StyleSheet.create({
   },
   balanceValue: {
     fontSize: 16,
+    fontFamily: 'DMSans_700Bold',
     fontWeight: '700',
     color: c.text,
   },
@@ -395,8 +418,23 @@ const createStyles = (c: Colors) => StyleSheet.create({
   },
   noDataText: {
     fontSize: 14,
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
     color: c.textMuted,
     fontStyle: 'italic',
     paddingVertical: 4,
+  },
+  deleteButton: {
+    backgroundColor: c.danger,
+    borderRadius: 18,
+    padding: 18,
+    alignItems: 'center' as const,
+    marginTop: 8,
+  },
+  deleteButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontFamily: 'DMSans_600SemiBold',
+    fontWeight: '600' as const,
   },
 })

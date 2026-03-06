@@ -3,34 +3,42 @@ import {
   View,
   Text,
   ScrollView,
+  TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  Alert,
+  Image,
 } from 'react-native'
-import { Stack, useLocalSearchParams } from 'expo-router'
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { database } from '@/db'
 import { formatCurrency, formatDate } from '@/shared/utils'
 import { useTranslation } from '@/i18n'
 import { useTheme, type Colors } from '@/theme'
 import type Invoice from '@/db/models/Invoice'
 import type InvoiceItem from '@/db/models/InvoiceItem'
+import type Product from '@/db/models/Product'
+
+const PLACEHOLDER_IMAGE = require('@/../assets/img/placeholder.png')
 
 function getStatusConfig(t: ReturnType<typeof useTranslation>['t'], c: Colors) {
   return {
-    draft: { label: t('status.draft'), bg: c.badge, color: c.badgeText },
-    sent: { label: t('status.sent'), bg: c.badge, color: c.badgeText },
-    partial: { label: t('status.partial'), bg: c.badge, color: c.badgeText },
-    paid: { label: t('status.paid'), bg: c.badge, color: c.badgeText },
-    overdue: { label: t('status.overdue'), bg: c.badge, color: c.badgeText },
-    cancelled: { label: t('status.cancelled'), bg: c.badge, color: c.badgeText },
+    draft:     { label: t('status.draft'),     bg: c.infoBg,   color: c.info },
+    sent:      { label: t('status.sent'),      bg: c.infoBg,   color: c.info },
+    partial:   { label: t('status.partial'),   bg: c.infoBg,   color: c.info },
+    paid:      { label: t('status.paid'),      bg: c.badge,    color: c.badgeText },
+    overdue:   { label: t('status.overdue'),   bg: c.dangerBg, color: c.danger },
+    cancelled: { label: t('status.cancelled'), bg: c.dangerBg, color: c.danger },
   }
 }
 
 interface ItemWithProductName extends InvoiceItem {
   productName?: string
+  productThumbUrl?: string | null
 }
 
 export default function InvoiceDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
+  const router = useRouter()
   const { t } = useTranslation()
   const { colors } = useTheme()
   const styles = useMemo(() => createStyles(colors), [colors])
@@ -69,19 +77,18 @@ export default function InvoiceDetailScreen() {
 
         // Load product names for items
         const itemsWithNames: ItemWithProductName[] = []
+        const allProducts = await database.get<Product>('products').query().fetch()
         for (const item of filteredItems) {
           let productName = t('invoices.unknownProduct')
-          try {
-            const products = await database.get('products').query().fetch()
-            const product = (products as any[]).find(
-              (p) => p.serverId === item.productId
-            )
-            if (product) productName = product.name
-          } catch {
-            // Keep default name
+          let productThumbUrl: string | null = null
+          const product = allProducts.find((p) => p.serverId === item.productId)
+          if (product) {
+            productName = product.name
+            productThumbUrl = product.thumbUrl
           }
           const enriched = item as ItemWithProductName
           enriched.productName = productName
+          enriched.productThumbUrl = productThumbUrl
           itemsWithNames.push(enriched)
         }
 
@@ -98,6 +105,35 @@ export default function InvoiceDetailScreen() {
       isMounted = false
     }
   }, [id])
+
+  const handleDelete = () => {
+    if (!invoice) return
+    Alert.alert(
+      t('invoices.deleteTitle'),
+      t('invoices.deleteConfirm'),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('common.delete'),
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await database.write(async () => {
+                const invoiceItems = await invoice.items.fetch()
+                const allRecords = [...invoiceItems, invoice]
+                await database.batch(
+                  ...allRecords.map((r: any) => r.prepareMarkAsDeleted()),
+                )
+              })
+              router.back()
+            } catch (error) {
+              console.error('Failed to delete invoice:', error)
+            }
+          },
+        },
+      ],
+    )
+  }
 
   if (isLoading) {
     return (
@@ -197,6 +233,10 @@ export default function InvoiceDetailScreen() {
                   index === items.length - 1 && styles.lastItemRow,
                 ]}
               >
+                <Image
+                  source={item.productThumbUrl ? { uri: item.productThumbUrl } : PLACEHOLDER_IMAGE}
+                  style={styles.itemImage}
+                />
                 <View style={styles.itemInfo}>
                   <Text style={styles.itemName} numberOfLines={1}>
                     {item.productName}
@@ -259,6 +299,12 @@ export default function InvoiceDetailScreen() {
           </View>
         </View>
       )}
+
+      {invoice.isLocal && (
+        <TouchableOpacity style={styles.deleteButton} onPress={handleDelete}>
+          <Text style={styles.deleteButtonText}>{t('common.delete')}</Text>
+        </TouchableOpacity>
+      )}
     </ScrollView>
   )
 }
@@ -269,7 +315,7 @@ const createStyles = (c: Colors) => StyleSheet.create({
     backgroundColor: c.bgSecondary,
   },
   content: {
-    padding: 16,
+    padding: 28,
     paddingBottom: 40,
   },
   loadingContainer: {
@@ -280,6 +326,8 @@ const createStyles = (c: Colors) => StyleSheet.create({
   },
   errorText: {
     fontSize: 16,
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
     color: c.textSecondary,
     marginTop: 16,
   },
@@ -287,10 +335,12 @@ const createStyles = (c: Colors) => StyleSheet.create({
     marginBottom: 24,
   },
   invoiceNumber: {
-    fontSize: 24,
+    fontSize: 28,
+    fontFamily: 'DMSans_700Bold',
     fontWeight: '700',
     color: c.text,
     marginBottom: 8,
+    letterSpacing: -1.12,
   },
   headerBadges: {
     flexDirection: 'row',
@@ -299,53 +349,57 @@ const createStyles = (c: Colors) => StyleSheet.create({
   statusBadge: {
     paddingHorizontal: 12,
     paddingVertical: 5,
-    borderRadius: 8,
+    borderRadius: 20,
   },
   statusBadgeText: {
     fontSize: 13,
+    fontFamily: 'DMSans_600SemiBold',
     fontWeight: '600',
+    letterSpacing: 0.66,
   },
   unsyncedBadge: {
     backgroundColor: c.badge,
     paddingHorizontal: 12,
     paddingVertical: 5,
-    borderRadius: 8,
+    borderRadius: 20,
   },
   unsyncedBadgeText: {
     fontSize: 13,
+    fontFamily: 'DMSans_600SemiBold',
     fontWeight: '600',
     color: c.badgeText,
+    letterSpacing: 0.66,
   },
   syncErrorContainer: {
     marginTop: 12,
     backgroundColor: c.dangerBg,
-    borderRadius: 8,
+    borderRadius: 14,
     padding: 12,
   },
   syncErrorText: {
     fontSize: 13,
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
     color: c.danger,
   },
   section: {
-    marginBottom: 20,
+    marginBottom: 24,
   },
   sectionTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: c.textSecondary,
+    fontSize: 11,
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
+    color: c.textMuted,
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 8,
+    letterSpacing: 0.88,
+    marginBottom: 12,
   },
   infoCard: {
     backgroundColor: c.card,
-    borderRadius: 12,
-    padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 1,
+    borderRadius: 20,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: c.border,
   },
   infoRow: {
     flexDirection: 'row',
@@ -357,10 +411,13 @@ const createStyles = (c: Colors) => StyleSheet.create({
   },
   infoLabel: {
     fontSize: 14,
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
     color: c.textSecondary,
   },
   infoValue: {
     fontSize: 14,
+    fontFamily: 'DMSans_500Medium',
     fontWeight: '500',
     color: c.text,
     flex: 1,
@@ -378,22 +435,33 @@ const createStyles = (c: Colors) => StyleSheet.create({
   lastItemRow: {
     borderBottomWidth: 0,
   },
+  itemImage: {
+    width: 40,
+    height: 40,
+    borderRadius: 6,
+    backgroundColor: c.bgSecondary,
+    marginRight: 12,
+  },
   itemInfo: {
     flex: 1,
     marginRight: 16,
   },
   itemName: {
     fontSize: 14,
+    fontFamily: 'DMSans_600SemiBold',
     fontWeight: '600',
     color: c.text,
     marginBottom: 2,
   },
   itemDetails: {
     fontSize: 13,
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
     color: c.textMuted,
   },
   itemTotal: {
     fontSize: 14,
+    fontFamily: 'DMSans_600SemiBold',
     fontWeight: '600',
     color: c.text,
   },
@@ -406,26 +474,46 @@ const createStyles = (c: Colors) => StyleSheet.create({
   },
   totalLabel: {
     fontSize: 16,
+    fontFamily: 'DMSans_700Bold',
     fontWeight: '700',
     color: c.text,
   },
   totalValue: {
     fontSize: 20,
+    fontFamily: 'DMSans_700Bold',
     fontWeight: '700',
     color: c.primary,
+    letterSpacing: -0.8,
   },
   discountText: {
     color: c.danger,
   },
   notesText: {
     fontSize: 14,
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
     color: c.text,
     lineHeight: 22,
   },
   noDataText: {
     fontSize: 14,
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
     color: c.textMuted,
     fontStyle: 'italic',
     paddingVertical: 4,
+  },
+  deleteButton: {
+    backgroundColor: c.danger,
+    borderRadius: 18,
+    padding: 18,
+    alignItems: 'center' as const,
+    marginTop: 8,
+  },
+  deleteButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontFamily: 'DMSans_600SemiBold',
+    fontWeight: '600' as const,
   },
 })

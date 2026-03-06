@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import {
   View,
   Text,
+  TextInput,
   FlatList,
   TouchableOpacity,
   StyleSheet,
@@ -16,12 +17,12 @@ import type Invoice from '@/db/models/Invoice'
 
 function getStatusConfig(t: ReturnType<typeof useTranslation>['t'], c: Colors) {
   return {
-    draft: { label: t('status.draft'), bg: c.badge, color: c.badgeText },
-    sent: { label: t('status.sent'), bg: c.badge, color: c.badgeText },
-    partial: { label: t('status.partial'), bg: c.badge, color: c.badgeText },
-    paid: { label: t('status.paid'), bg: c.badge, color: c.badgeText },
-    overdue: { label: t('status.overdue'), bg: c.badge, color: c.badgeText },
-    cancelled: { label: t('status.cancelled'), bg: c.badge, color: c.badgeText },
+    draft:     { label: t('status.draft'),     bg: c.infoBg,   color: c.info },
+    sent:      { label: t('status.sent'),      bg: c.infoBg,   color: c.info },
+    partial:   { label: t('status.partial'),   bg: c.infoBg,   color: c.info },
+    paid:      { label: t('status.paid'),      bg: c.badge,    color: c.badgeText },
+    overdue:   { label: t('status.overdue'),   bg: c.dangerBg, color: c.danger },
+    cancelled: { label: t('status.cancelled'), bg: c.dangerBg, color: c.danger },
   }
 }
 
@@ -33,6 +34,7 @@ export default function InvoicesScreen() {
   const STATUS_CONFIG = useMemo(() => getStatusConfig(t, colors), [t, colors])
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [clientNames, setClientNames] = useState<Record<string, string>>({})
+  const [search, setSearch] = useState('')
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
@@ -64,6 +66,16 @@ export default function InvoicesScreen() {
 
     return () => sub.unsubscribe()
   }, [])
+
+  const filteredInvoices = useMemo(() => {
+    if (!search.trim()) return invoices
+    const query = search.toLowerCase()
+    return invoices.filter((inv) => {
+      const number = inv.invoiceNumber?.toLowerCase() || ''
+      const client = (clientNames[inv.clientId] || '').toLowerCase()
+      return number.includes(query) || client.includes(query)
+    })
+  }, [invoices, clientNames, search])
 
   const renderInvoice = ({ item }: { item: Invoice }) => {
     const status = STATUS_CONFIG[item.status as keyof typeof STATUS_CONFIG] || STATUS_CONFIG.draft
@@ -119,7 +131,7 @@ export default function InvoicesScreen() {
         <Text style={styles.emptyIcon}>F</Text>
         <Text style={styles.emptyTitle}>{t('invoices.noInvoices')}</Text>
         <Text style={styles.emptySubtitle}>
-          {t('invoices.noInvoicesHint')}
+          {search.trim() ? t('invoices.noInvoicesSearch') : t('invoices.noInvoicesHint')}
         </Text>
       </View>
     )
@@ -129,13 +141,27 @@ export default function InvoicesScreen() {
     <View style={styles.container}>
       <Stack.Screen options={{ title: t('invoices.title') }} />
 
+      <View style={styles.searchContainer}>
+        <TextInput
+          style={styles.searchInput}
+          placeholder={t('invoices.searchPlaceholder')}
+          placeholderTextColor={colors.placeholder}
+          value={search}
+          onChangeText={setSearch}
+          autoCapitalize="none"
+          autoCorrect={false}
+          clearButtonMode="while-editing"
+          accessibilityLabel={t('invoices.searchPlaceholder')}
+        />
+      </View>
+
       {isLoading ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : (
         <FlatList
-          data={invoices}
+          data={filteredInvoices}
           keyExtractor={(item) => item.id}
           renderItem={renderInvoice}
           contentContainerStyle={styles.listContent}
@@ -163,20 +189,37 @@ const createStyles = (c: Colors) => StyleSheet.create({
     flex: 1,
     backgroundColor: c.bgSecondary,
   },
+  searchContainer: {
+    paddingHorizontal: 28,
+    paddingTop: 12,
+    paddingBottom: 12,
+    backgroundColor: c.bg,
+    borderBottomWidth: 1,
+    borderBottomColor: c.border,
+  },
+  searchInput: {
+    backgroundColor: c.bgSecondary,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    fontSize: 15,
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
+    color: c.text,
+    borderWidth: 1,
+    borderColor: c.border,
+  },
   listContent: {
-    padding: 16,
+    padding: 28,
     paddingBottom: 100,
     gap: 12,
   },
   card: {
     backgroundColor: c.card,
-    borderRadius: 12,
+    borderRadius: 22,
     padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 1,
+    borderWidth: 1,
+    borderColor: c.border,
   },
   cardTop: {
     flexDirection: 'row',
@@ -193,6 +236,7 @@ const createStyles = (c: Colors) => StyleSheet.create({
   },
   invoiceNumber: {
     fontSize: 15,
+    fontFamily: 'DMSans_700Bold',
     fontWeight: '700',
     color: c.text,
     flex: 1,
@@ -206,14 +250,18 @@ const createStyles = (c: Colors) => StyleSheet.create({
   statusBadge: {
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 20,
   },
   statusBadgeText: {
     fontSize: 12,
+    fontFamily: 'DMSans_600SemiBold',
     fontWeight: '600',
+    letterSpacing: 0.66,
   },
   clientName: {
     fontSize: 14,
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
     color: c.textSecondary,
     marginBottom: 12,
   },
@@ -227,12 +275,16 @@ const createStyles = (c: Colors) => StyleSheet.create({
   },
   date: {
     fontSize: 13,
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
     color: c.textMuted,
   },
   total: {
     fontSize: 18,
+    fontFamily: 'DMSans_700Bold',
     fontWeight: '700',
     color: c.primary,
+    letterSpacing: -0.8,
   },
   dueDateRow: {
     flexDirection: 'row',
@@ -241,12 +293,15 @@ const createStyles = (c: Colors) => StyleSheet.create({
   },
   dueDateLabel: {
     fontSize: 12,
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
     color: c.textMuted,
   },
   dueDateValue: {
     fontSize: 12,
-    color: c.textSecondary,
+    fontFamily: 'DMSans_500Medium',
     fontWeight: '500',
+    color: c.textSecondary,
   },
   loadingContainer: {
     flex: 1,
@@ -260,18 +315,23 @@ const createStyles = (c: Colors) => StyleSheet.create({
   },
   emptyIcon: {
     fontSize: 48,
+    fontFamily: 'DMSans_700Bold',
     fontWeight: '700',
     color: c.textMuted,
     marginBottom: 16,
   },
   emptyTitle: {
     fontSize: 18,
+    fontFamily: 'DMSans_600SemiBold',
     fontWeight: '600',
     color: c.text,
     marginBottom: 8,
+    letterSpacing: -0.8,
   },
   emptySubtitle: {
     fontSize: 14,
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
     color: c.textMuted,
     textAlign: 'center',
     lineHeight: 20,
@@ -282,18 +342,16 @@ const createStyles = (c: Colors) => StyleSheet.create({
     bottom: 24,
     width: 56,
     height: 56,
-    borderRadius: 28,
+    borderRadius: 18,
     backgroundColor: c.primary,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: c.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
+    borderWidth: 1,
+    borderColor: c.border,
   },
   fabIcon: {
     fontSize: 28,
+    fontFamily: 'DMSans_400Regular',
     fontWeight: '400',
     color: c.primaryText,
     marginTop: -2,

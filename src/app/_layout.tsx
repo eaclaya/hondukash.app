@@ -1,16 +1,25 @@
 import 'react-native-get-random-values'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useRef, useMemo } from 'react'
 import { Slot, useRouter, useSegments } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useAuthStore } from '@/stores/auth'
 import { useSyncStore } from '@/stores/sync'
-import { useLocaleStore } from '@/i18n'
+import { useLocaleStore, useTranslation } from '@/i18n'
 import { useTheme, useThemeStore } from '@/theme'
 import { View, ActivityIndicator, StyleSheet } from 'react-native'
-import Toast from '@/components/Toast'
+import Toast, { showToast } from '@/components/Toast'
+import { useNetworkStatus } from '@/hooks/useNetworkStatus'
+import { useFonts, DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, DMSans_700Bold, DMSans_800ExtraBold } from '@expo-google-fonts/dm-sans'
 import type { Colors } from '@/theme'
 
 export default function RootLayout() {
+  const [fontsLoaded] = useFonts({
+    DMSans_400Regular,
+    DMSans_500Medium,
+    DMSans_600SemiBold,
+    DMSans_700Bold,
+    DMSans_800ExtraBold,
+  })
   const { isAuthenticated, isLoading, loadPersistedAuth } = useAuthStore()
   const { loadLastSync } = useSyncStore()
   const { loadPersistedLocale } = useLocaleStore()
@@ -19,6 +28,27 @@ export default function RootLayout() {
   const segments = useSegments()
   const router = useRouter()
   const styles = useMemo(() => createStyles(colors), [colors])
+
+  const { isConnected } = useNetworkStatus()
+  const { t } = useTranslation()
+  const prevConnected = useRef<boolean | null>(null)
+
+  // Show toast on connectivity changes (skip initial resolution)
+  useEffect(() => {
+    if (prevConnected.current === null) {
+      // First value from NetInfo — store it, don't toast
+      if (isConnected !== null) prevConnected.current = isConnected
+      return
+    }
+    if (isConnected !== null && isConnected !== prevConnected.current) {
+      prevConnected.current = isConnected
+      if (isConnected) {
+        showToast(t('common.online'), 'success')
+      } else {
+        showToast(t('common.offline'), 'warning')
+      }
+    }
+  }, [isConnected, t])
 
   // Load persisted state on mount
   useEffect(() => {
@@ -41,7 +71,7 @@ export default function RootLayout() {
     }
   }, [isAuthenticated, isLoading, segments])
 
-  if (isLoading) {
+  if (isLoading || !fontsLoaded) {
     return (
       <View style={styles.loading}>
         <ActivityIndicator size="large" color={colors.primary} />

@@ -16,6 +16,7 @@ const es = {
     remove: 'Eliminar',
     discard: 'Descartar',
     savedOffline: 'Guardado en local, se sincronizará una vez tengas conexión a internet',
+    deleted: 'Eliminado exitosamente'
   },
 
   status: {
@@ -27,13 +28,13 @@ const es = {
     cancelled: 'Cancelada',
     active: 'Activo',
     inactive: 'Inactivo',
-    notSynced: 'No sincronizado',
+    notSynced: 'No sincronizado'
   },
 
   clientTypes: {
     individual: 'Persona',
     company: 'Empresa',
-    contact: 'Contacto',
+    contact: 'Contacto'
   },
 
   tabs: {
@@ -41,7 +42,7 @@ const es = {
     invoices: 'Facturas',
     clients: 'Clientes',
     products: 'Productos',
-    settings: 'Ajustes',
+    settings: 'Ajustes'
   },
 
   auth: {
@@ -63,7 +64,7 @@ const es = {
     changeBusinessCode: 'Cambiar código de empresa',
     businessCodeMissing: 'Por favor ingrese un código de empresa primero.',
     loginFailed: 'Error de inicio de sesión. Verifique sus credenciales.',
-    signOutConfirm: '¿Está seguro que desea cerrar sesión?',
+    signOutConfirm: '¿Está seguro que desea cerrar sesión?'
   },
 
   qrScan: {
@@ -76,11 +77,14 @@ const es = {
     invalidQR: 'Código QR inválido. Asegúrese de escanear el código correcto del panel web.',
     scanFailed: 'Error al procesar el código QR. Intente de nuevo.',
     processing: 'Procesando...',
-    tryAgain: 'Intentar de Nuevo',
+    tryAgain: 'Intentar de Nuevo'
   },
 
   home: {
     greeting: 'Hola, {name}',
+    goodMorning: 'Buenos días',
+    goodAfternoon: 'Buenas tardes',
+    goodEvening: 'Buenas noches',
     lastSync: 'Última sync: {time}',
     notSyncedYet: 'No sincronizado aún',
     syncStatus: 'Estado de Sincronización',
@@ -96,12 +100,24 @@ const es = {
     newClient: 'Nuevo Cliente',
     products: 'Productos',
     invoices: 'Facturas',
+    totalRevenue: 'Ingresos Totales',
+    pending: 'Pendiente',
+    overdue: 'Vencido',
+    total: 'total',
+    thisMonth: 'este mes',
+    active: 'activos',
+    paid: 'Pagadas',
+    recentInvoices: 'Facturas Recientes',
+    seeAll: 'Ver todo',
+    createNewInvoice: 'Crear Nueva Factura',
   },
 
   invoices: {
     title: 'Facturas',
     noInvoices: 'No hay facturas aún',
     noInvoicesHint: 'Toque el botón + para crear su primera factura',
+    noInvoicesSearch: 'Intente ajustar los términos de búsqueda',
+    searchPlaceholder: 'Buscar por número de factura o cliente...',
     unknownClient: 'Cliente Desconocido',
     due: 'Vence:',
     createNew: 'Crear nueva factura',
@@ -125,6 +141,8 @@ const es = {
     tax: 'Impuesto',
     total: 'Total',
     notes: 'Notas',
+    deleteTitle: 'Eliminar Factura',
+    deleteConfirm: '¿Está seguro que desea eliminar esta factura? Esta acción no se puede deshacer.'
   },
 
   clients: {
@@ -180,6 +198,8 @@ const es = {
     locationPermissionDenied: 'Permiso de ubicación denegado',
     locationError: 'No se pudo obtener la ubicación. Intente de nuevo.',
     noLocation: 'Sin ubicación fijada',
+    deleteTitle: 'Eliminar Cliente',
+    deleteConfirm: '¿Está seguro que desea eliminar este cliente? Esta acción no se puede deshacer.'
   },
 
   products: {
@@ -190,6 +210,9 @@ const es = {
     searchPlaceholder: 'Buscar por nombre, SKU o código de barras...',
     service: 'Servicio',
     inStock: 'En existencia',
+    outOfStock: 'Sin existencia',
+    listView: 'Vista de lista',
+    cardView: 'Vista de tarjetas',
     all: 'Todos',
     product: 'Producto',
     productNotFound: 'Producto no encontrado',
@@ -215,7 +238,7 @@ const es = {
     none: 'Ninguno',
     salePrice: 'Precio de Venta',
     listPrices: 'Precios de Lista',
-    noListPrices: 'Sin precios de lista configurados',
+    noListPrices: 'Sin precios de lista configurados'
   },
 
   settings: {
@@ -257,7 +280,7 @@ const es = {
     theme: 'Tema',
     system: 'Sistema',
     light: 'Claro',
-    dark: 'Oscuro',
+    dark: 'Oscuro'
   },
 
   createInvoice: {
@@ -278,6 +301,7 @@ const es = {
     available: 'Disponible: {count} unidades',
     price: 'Precio: {amount}',
     quantity: 'Cantidad',
+    add: 'Agregar',
     addToInvoice: 'Agregar a Factura',
     validQuantity: 'Por favor ingrese una cantidad válida.',
     stockLabel: 'Existencia: {count}',
@@ -288,6 +312,8 @@ const es = {
     paymentType: 'Tipo de Pago',
     dueDateLabel: 'Fecha de Vencimiento',
     dueDateFormat: 'Formato: AAAA-MM-DD',
+    dueDaysLabel: 'Plazo de Crédito',
+    days: 'días',
     notesOptional: 'Notas (opcional)',
     notesPlaceholder: 'Agregar notas a esta factura...',
     confirmInvoice: 'Confirmar Factura',
@@ -297,21 +323,21 @@ const es = {
     discardTitle: '¿Descartar Factura?',
     discardMessage: 'Los cambios no guardados se perderán.',
     keepEditing: 'Seguir Editando',
-    saveFailed: 'Error al guardar la factura. Intente de nuevo.',
+    saveFailed: 'Error al guardar la factura. Intente de nuevo.'
   },
 
   time: {
     justNow: 'justo ahora',
     minutesAgo: 'hace {count}m',
     hoursAgo: 'hace {count}h',
-    daysAgo: 'hace {count}d',
-  },
-} as const
+    daysAgo: 'hace {count}d'
+  }
+} as const;
 
-export default es
+export default es;
 
 type DeepStringify<T> = {
-  [K in keyof T]: T[K] extends string ? string : DeepStringify<T[K]>
-}
+  [K in keyof T]: T[K] extends string ? string : DeepStringify<T[K]>;
+};
 
-export type Translations = DeepStringify<typeof es>
+export type Translations = DeepStringify<typeof es>;

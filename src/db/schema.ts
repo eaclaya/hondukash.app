@@ -1,7 +1,7 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb'
 
 export default appSchema({
-  version: 2,
+  version: 3,
   tables: [
     tableSchema({
       name: 'products',
@@ -17,6 +17,7 @@ export default appSchema({
         { name: 'category_id', type: 'string', isOptional: true },
         { name: 'tax_rate_id', type: 'string', isOptional: true },
         { name: 'is_active', type: 'boolean' },
+        { name: 'images_json', type: 'string', isOptional: true },
       ],
     }),
     tableSchema({

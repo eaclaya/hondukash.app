@@ -1,4 +1,6 @@
 import { fetchSyncPage } from '@/api/sync'
+import { Q } from '@nozbe/watermelondb'
+import { database } from '@/db'
 import type { SyncPullResult } from '@nozbe/watermelondb/sync'
 
 /**
@@ -55,6 +57,26 @@ export async function pullChanges(
       changes[table].updated.push(...sanitizedCreated, ...sanitizedUpdated)
       changes[table].deleted.push(...tableChanges.deleted)
     }
+  }
+
+  // Remap server IDs → local WDB IDs for locally-created records.
+  // Without this, WDB can't match pulled records to local ones and creates duplicates.
+  const mappableTables = ['clients', 'invoices', 'quotes'] as const
+  for (const table of mappableTables) {
+    if (!changes[table]?.updated.length) continue
+    const serverIdMap = await buildServerIdMap(table)
+    if (Object.keys(serverIdMap).length === 0) continue
+
+    if (__DEV__) console.log(`[sync:pull] Remapping ${Object.keys(serverIdMap).length} server IDs for ${table}`)
+
+    changes[table].updated = changes[table].updated.map((record: any) => {
+      const localId = serverIdMap[record.id]
+      if (localId) {
+        if (__DEV__) console.log(`[sync:pull]   ${record.id} → ${localId}`)
+        return { ...record, id: localId, server_id: record.id }
+      }
+      return record
+    })
   }
 
   if (__DEV__) {
@@ -130,13 +152,22 @@ async function fetchAllPages(
 function sanitizeRecord(record: any, table: string): any {
   const sanitized = { ...record }
 
-  // Convert address object → address_json string for clients
-  if (table === 'clients' && sanitized.address && typeof sanitized.address === 'object') {
-    sanitized.address_json = JSON.stringify(sanitized.address)
+  // Convert address object/string → address_json string for clients.
+  // Also extract lat/lng from address into location_json.
+  if (table === 'clients' && sanitized.address !== undefined) {
+    if (typeof sanitized.address === 'object' && sanitized.address !== null) {
+      const { lat, lng } = sanitized.address
+      sanitized.address_json = JSON.stringify(sanitized.address)
+      if (lat != null && lng != null) {
+        sanitized.location_json = JSON.stringify({ lat: Number(lat), lng: Number(lng) })
+      }
+    } else if (typeof sanitized.address === 'string') {
+      sanitized.address_json = JSON.stringify({ line1: sanitized.address })
+    }
     delete sanitized.address
   }
 
-  // Convert location object → location_json string for clients
+  // Also handle a separate location object if the server sends one
   if (table === 'clients' && sanitized.location && typeof sanitized.location === 'object') {
     sanitized.location_json = JSON.stringify(sanitized.location)
     delete sanitized.location
@@ -158,9 +189,43 @@ function sanitizeRecord(record: any, table: string): any {
     delete sanitized.tags
   }
 
+  // Convert applied_rules → applied_rules_json for invoice_items/quote_items
+  if ('applied_rules' in sanitized && sanitized.applied_rules !== undefined) {
+    sanitized.applied_rules_json = typeof sanitized.applied_rules === 'string'
+      ? sanitized.applied_rules
+      : JSON.stringify(sanitized.applied_rules)
+    delete sanitized.applied_rules
+  }
+
   // Server-sourced records are not local
   if (['clients', 'invoices', 'quotes'].includes(table)) {
     sanitized.is_local = false
+  }
+
+  // Serialize product images to JSON string
+  if (table === 'products') {
+    if (sanitized.images && Array.isArray(sanitized.images)) {
+      sanitized.images_json = JSON.stringify(sanitized.images)
+    }
+    delete sanitized.images
+  }
+
+  // Provide defaults for invoice_items fields the API may not return
+  if (table === 'invoice_items') {
+    sanitized.description = sanitized.description ?? null
+    sanitized.base_unit_price = sanitized.base_unit_price ?? sanitized.unit_price ?? 0
+    sanitized.cost_price = sanitized.cost_price ?? 0
+    sanitized.tax_rate_id = sanitized.tax_rate_id ?? null
+    sanitized.tax_rate_value = sanitized.tax_rate_value ?? 0
+    sanitized.tax_rate_type = sanitized.tax_rate_type ?? 'percentage'
+    sanitized.manual_discount_type = sanitized.manual_discount_type ?? null
+    sanitized.manual_discount_value = sanitized.manual_discount_value ?? 0
+    sanitized.applied_rules_json = sanitized.applied_rules_json ?? null
+  }
+
+  // Provide default for invoices salesman_id
+  if (table === 'invoices') {
+    sanitized.salesman_id = sanitized.salesman_id ?? null
   }
 
   // Ensure boolean fields are actual booleans (not 0/1)
@@ -172,4 +237,23 @@ function sanitizeRecord(record: any, table: string): any {
   }
 
   return sanitized
+}
+
+/**
+ * Build a map of server_id → local WDB id for records that were created locally
+ * and already have a server_id assigned from a previous push.
+ */
+async function buildServerIdMap(table: string): Promise<Record<string, string>> {
+  const records = await database.get(table)
+    .query(Q.where('server_id', Q.notEq(null)))
+    .fetch()
+
+  const map: Record<string, string> = {}
+  for (const record of records) {
+    const serverId = (record as any).serverId
+    if (serverId) {
+      map[serverId] = record.id
+    }
+  }
+  return map
 }

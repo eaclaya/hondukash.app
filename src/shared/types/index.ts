@@ -36,40 +36,47 @@ export interface QRLoginData {
 // ── AppConfig types ────────────────────────────────────────
 
 export interface AppConfigAccounting {
-  default_tax_rate_id: string | null
-  multi_currency: boolean
-  default_currency: string
+  base_currency: string
+  currency_symbol: string
+  tax_rate: number
+  tax_inclusive_pricing: boolean
+  invoice_pattern: string
+  quote_pattern: string
 }
 
 export interface AppConfigFeatures {
-  quotes_enabled: boolean
-  price_lists_enabled: boolean
-  discounts_enabled: boolean
-  multi_store: boolean
+  app_invoices_enabled: boolean
+  app_invoices_roles: string[]
+  app_quotes_enabled: boolean
+  app_quotes_roles: string[]
 }
 
 export interface AppConfigInvoices {
-  allow_credit: boolean
-  default_payment_type: 'cash' | 'credit'
-  require_client: boolean
-  auto_print: boolean
+  discount_enabled: boolean
+  discount_type: 'percentage' | 'fixed'
+  predefined_discount_rates: number[]
+  discount_applies_to: string
 }
 
 export interface AppConfigClients {
-  allow_create: boolean
-  allow_edit: boolean
-  require_tax_id: boolean
+  salesman_assignment_enabled: boolean
+  salesman_restrict_invoicing: boolean
+  client_location_enabled: boolean
 }
 
 export interface AppConfigSalesman {
   enabled: boolean
-  commission_tracking: boolean
-  salesmen: SalesmanConfig[]
+  salesmen: Array<{ id: string; name: string }>
+  current_user_is_salesman: boolean
+  can_change_salesman: boolean
+  restrict_clients_by_salesman: boolean
 }
 
 export interface AppConfigUser {
-  active_store_id: string
-  default_store_id: string
+  id: string
+  name: string
+  role: string
+  permissions: string[]
 }
 
 export interface AppConfig {
@@ -79,20 +86,6 @@ export interface AppConfig {
   clients: AppConfigClients
   salesman: AppConfigSalesman
   user: AppConfigUser
-}
-
-// ── Discount types ─────────────────────────────────────────
-
-export interface DiscountSettings {
-  discount_type: 'percentage' | 'fixed'
-  default_discount: number
-  applies_to: 'all' | 'no_price_list' | 'none'
-}
-
-export interface SalesmanConfig {
-  id: string
-  name: string
-  commission_rate: number
 }
 
 // ── Sync types ─────────────────────────────────────────────
@@ -111,9 +104,8 @@ export interface PaginatedResponse<T = any> {
 }
 
 export interface PushEntityResult {
-  success: Array<{ local_id: string; server_id: string; [key: string]: any }>
-  errors: Array<{ local_id: string; error: string }>
-  id_mappings: Record<string, string>
+  ok: boolean
+  id_mappings: Record<string, string | { server_id: string; [key: string]: any }>
 }
 
 export interface PushResponse {
@@ -137,6 +129,7 @@ export interface ProductData {
   category_id: string | null
   tax_rate_id: string | null
   is_active: boolean
+  images?: Array<{ id: number; url: string; thumb: string }>
 }
 
 export interface ProductStoreData {
@@ -259,6 +252,23 @@ export interface PriceListProductData {
   product_id: string
   store_id: string
   price: number
+}
+
+export interface CategoryData {
+  id: string
+  server_id: string
+  name: string
+  parent_id: string | null
+  categorizable_type: string | null
+}
+
+export interface TaxRateData {
+  id: string
+  server_id: string
+  name: string
+  tax_rate: number
+  calculation_type: string
+  is_default: boolean
 }
 
 export type SyncStatus = 'idle' | 'pulling' | 'pushing' | 'error' | 'success'

@@ -11,7 +11,7 @@ import {
 import { Stack, useRouter } from 'expo-router'
 import { useAuthStore } from '@/stores/auth'
 import { useSync } from '@/hooks/useSync'
-import { useNetworkStatus } from '@/hooks/useNetworkStatus'
+import { useNetworkStatus, useNetworkOverride } from '@/hooks/useNetworkStatus'
 import { useAuth } from '@/hooks/useAuth'
 import { timeAgo } from '@/shared/utils'
 import { database } from '@/db'
@@ -24,6 +24,7 @@ export default function SettingsScreen() {
   const { user, store, stores, tenant } = useAuthStore()
   const { sync, bootstrap, status, lastSyncAt, isSyncing, error } = useSync()
   const { isConnected } = useNetworkStatus()
+  const { override, setOverride } = useNetworkOverride()
   const { logout } = useAuth()
   const router = useRouter()
   const { t } = useTranslation()
@@ -282,6 +283,43 @@ export default function SettingsScreen() {
         </TouchableOpacity>
       </View>
 
+      {/* Dev: Network Override */}
+      {__DEV__ && (
+        <>
+          <Text style={[styles.sectionTitle, { marginTop: 32 }]}>Dev Tools</Text>
+          <View style={styles.card}>
+            <View style={[styles.row, styles.lastRow]}>
+              <Text style={styles.rowLabel}>Network</Text>
+              <View style={styles.pickerRow}>
+                {([
+                  { value: null, label: 'Auto' },
+                  { value: true, label: 'Online' },
+                  { value: false, label: 'Offline' },
+                ] as const).map((opt) => (
+                  <TouchableOpacity
+                    key={String(opt.value)}
+                    style={[
+                      styles.devPickerOption,
+                      override === opt.value && styles.pickerOptionActive,
+                    ]}
+                    onPress={() => setOverride(opt.value)}
+                  >
+                    <Text
+                      style={[
+                        styles.pickerOptionText,
+                        override === opt.value && styles.pickerOptionTextActive,
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          </View>
+        </>
+      )}
+
       {/* App Info */}
       <View style={styles.appInfo}>
         <Text style={styles.appInfoText}>{t('settings.appVersion')}</Text>
@@ -298,27 +336,25 @@ const createStyles = (c: Colors) =>
       backgroundColor: c.bgSecondary,
     },
     content: {
-      padding: 16,
+      paddingHorizontal: 28,
       paddingBottom: 40,
     },
     sectionTitle: {
-      fontSize: 14,
-      fontWeight: '600',
-      color: c.textSecondary,
+      fontSize: 11,
+      fontWeight: '400',
+      fontFamily: 'DMSans_400Regular',
+      color: c.textMuted,
       textTransform: 'uppercase',
-      letterSpacing: 0.5,
-      marginBottom: 8,
-      marginTop: 20,
+      letterSpacing: 0.88,
+      marginBottom: 6,
+      marginTop: 24,
     },
     card: {
       backgroundColor: c.card,
-      borderRadius: 12,
+      borderRadius: 18,
       paddingHorizontal: 16,
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: 0.05,
-      shadowRadius: 4,
-      elevation: 1,
+      borderWidth: 1,
+      borderColor: c.border,
     },
     row: {
       flexDirection: 'row',
@@ -333,11 +369,14 @@ const createStyles = (c: Colors) =>
     },
     rowLabel: {
       fontSize: 14,
+      fontWeight: '400',
+      fontFamily: 'DMSans_400Regular',
       color: c.textSecondary,
     },
     rowValue: {
       fontSize: 14,
       fontWeight: '500',
+      fontFamily: 'DMSans_500Medium',
       color: c.text,
       flex: 1,
       textAlign: 'right',
@@ -357,6 +396,8 @@ const createStyles = (c: Colors) =>
     },
     syncError: {
       fontSize: 13,
+      fontWeight: '400',
+      fontFamily: 'DMSans_400Regular',
       color: c.danger,
       paddingHorizontal: 4,
       paddingBottom: 12,
@@ -369,11 +410,9 @@ const createStyles = (c: Colors) =>
     pickerOption: {
       flex: 1,
       paddingVertical: 12,
-      borderRadius: 10,
+      borderRadius: 14,
       backgroundColor: c.badge,
       alignItems: 'center',
-      borderWidth: 1,
-      borderColor: c.border,
     },
     pickerOptionActive: {
       backgroundColor: c.primary,
@@ -382,6 +421,7 @@ const createStyles = (c: Colors) =>
     pickerOptionText: {
       fontSize: 14,
       fontWeight: '600',
+      fontFamily: 'DMSans_600SemiBold',
       color: c.textSecondary,
     },
     pickerOptionTextActive: {
@@ -395,10 +435,10 @@ const createStyles = (c: Colors) =>
     actionButton: {
       flex: 1,
       backgroundColor: c.card,
-      borderRadius: 12,
+      borderRadius: 18,
       borderWidth: 1,
       borderColor: c.primary,
-      paddingVertical: 14,
+      paddingVertical: 16,
       alignItems: 'center',
     },
     actionButtonDisabled: {
@@ -407,6 +447,7 @@ const createStyles = (c: Colors) =>
     actionButtonText: {
       fontSize: 14,
       fontWeight: '600',
+      fontFamily: 'DMSans_600SemiBold',
       color: c.primary,
     },
     dangerTitle: {
@@ -418,27 +459,35 @@ const createStyles = (c: Colors) =>
     },
     dangerButton: {
       backgroundColor: c.card,
-      borderRadius: 12,
+      borderRadius: 18,
       borderWidth: 1,
       borderColor: c.danger,
-      paddingVertical: 14,
+      paddingVertical: 16,
       alignItems: 'center',
     },
     dangerButtonText: {
       fontSize: 14,
       fontWeight: '600',
+      fontFamily: 'DMSans_600SemiBold',
       color: c.danger,
     },
     logoutButton: {
       backgroundColor: c.danger,
-      borderRadius: 12,
-      paddingVertical: 16,
+      borderRadius: 18,
+      paddingVertical: 18,
       alignItems: 'center',
     },
     logoutButtonText: {
       fontSize: 16,
       fontWeight: '600',
+      fontFamily: 'DMSans_600SemiBold',
       color: c.primaryText,
+    },
+    devPickerOption: {
+      paddingVertical: 8,
+      paddingHorizontal: 14,
+      borderRadius: 14,
+      backgroundColor: c.badge,
     },
     appInfo: {
       alignItems: 'center',
@@ -447,6 +496,8 @@ const createStyles = (c: Colors) =>
     },
     appInfoText: {
       fontSize: 12,
+      fontWeight: '400',
+      fontFamily: 'DMSans_400Regular',
       color: c.textMuted,
     },
   })

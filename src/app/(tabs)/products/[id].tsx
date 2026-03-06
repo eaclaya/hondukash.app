@@ -5,6 +5,7 @@ import {
   ScrollView,
   StyleSheet,
   ActivityIndicator,
+  Image,
 } from 'react-native'
 import { Stack, useLocalSearchParams } from 'expo-router'
 import { database } from '@/db'
@@ -160,9 +161,16 @@ export default function ProductDetailScreen() {
 
   const salePrice = calcSalePrice(storePrice)
 
+  const imageSource = product.images.length > 0
+    ? { uri: product.images[0].url }
+    : require('@/../assets/img/placeholder.png')
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Stack.Screen options={{ title: product.name }} />
+
+      {/* Product Image */}
+      <Image source={imageSource} style={styles.heroImage} resizeMode="cover" />
 
       {/* Product Header */}
       <View style={styles.header}>
@@ -338,7 +346,7 @@ const createStyles = (c: Colors) => StyleSheet.create({
     backgroundColor: c.bgSecondary,
   },
   content: {
-    padding: 16,
+    padding: 28,
     paddingBottom: 40,
   },
   loadingContainer: {
@@ -349,16 +357,27 @@ const createStyles = (c: Colors) => StyleSheet.create({
   },
   errorText: {
     fontSize: 16,
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
     color: c.textSecondary,
     marginTop: 16,
+  },
+  heroImage: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: 20,
+    backgroundColor: c.card,
+    marginBottom: 16,
   },
   header: {
     marginBottom: 24,
   },
   productName: {
-    fontSize: 26,
+    fontSize: 28,
+    fontFamily: 'DMSans_700Bold',
     fontWeight: '700',
     color: c.text,
+    letterSpacing: -1.12,
     marginBottom: 8,
   },
   badges: {
@@ -369,27 +388,33 @@ const createStyles = (c: Colors) => StyleSheet.create({
     backgroundColor: c.badge,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 20,
   },
   serviceBadgeText: {
-    fontSize: 12,
+    fontSize: 11,
+    fontFamily: 'DMSans_600SemiBold',
     fontWeight: '600',
     color: c.badgeText,
+    letterSpacing: 0.88,
+    textTransform: 'uppercase',
   },
   statusBadge: {
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 20,
   },
   activeBadge: {
-    backgroundColor: c.badge,
+    backgroundColor: c.successBg,
   },
   inactiveBadge: {
     backgroundColor: c.dangerBg,
   },
   statusBadgeText: {
-    fontSize: 12,
+    fontSize: 11,
+    fontFamily: 'DMSans_600SemiBold',
     fontWeight: '600',
+    letterSpacing: 0.88,
+    textTransform: 'uppercase',
   },
   activeText: {
     color: c.statusActive,
@@ -398,25 +423,23 @@ const createStyles = (c: Colors) => StyleSheet.create({
     color: c.danger,
   },
   section: {
-    marginBottom: 20,
+    marginBottom: 24,
   },
   sectionTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: c.textSecondary,
+    fontSize: 11,
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
+    color: c.textMuted,
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 8,
+    letterSpacing: 0.66,
+    marginBottom: 12,
   },
   infoCard: {
     backgroundColor: c.card,
-    borderRadius: 12,
-    padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 1,
+    borderRadius: 20,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: c.border,
   },
   infoRow: {
     flexDirection: 'row',
@@ -428,22 +451,29 @@ const createStyles = (c: Colors) => StyleSheet.create({
   },
   infoLabel: {
     fontSize: 14,
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
     color: c.textSecondary,
   },
   infoValue: {
     fontSize: 14,
+    fontFamily: 'DMSans_500Medium',
     fontWeight: '500',
     color: c.text,
   },
   salePriceValue: {
-    fontSize: 18,
+    fontSize: 22,
+    fontFamily: 'DMSans_700Bold',
     fontWeight: '700',
     color: c.statusActive,
+    letterSpacing: -0.88,
   },
   priceValue: {
     fontSize: 16,
+    fontFamily: 'DMSans_700Bold',
     fontWeight: '700',
     color: c.primary,
+    letterSpacing: -0.88,
   },
   listPriceRow: {
     flexDirection: 'row',
@@ -458,6 +488,8 @@ const createStyles = (c: Colors) => StyleSheet.create({
   },
   listPriceBase: {
     fontSize: 12,
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
     color: c.textMuted,
     marginTop: 2,
   },
@@ -466,11 +498,15 @@ const createStyles = (c: Colors) => StyleSheet.create({
   },
   description: {
     fontSize: 14,
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
     color: c.text,
     lineHeight: 22,
   },
   noDataText: {
     fontSize: 14,
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
     color: c.textMuted,
     fontStyle: 'italic',
     paddingVertical: 4,

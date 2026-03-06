@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Tabs } from 'expo-router'
 import { StyleSheet } from 'react-native'
-import { Ionicons } from '@expo/vector-icons'
+import { HomeIcon, InvoicesIcon, ClientsIcon, ProductsIcon, SettingsIcon } from '@/components/TabIcons'
 import { useTranslation } from '@/i18n'
 import { useTheme } from '@/theme'
 import type { Colors } from '@/theme'
@@ -14,8 +14,8 @@ export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.statusInactive,
+        tabBarActiveTintColor: colors.text,
+        tabBarInactiveTintColor: colors.placeholder,
         tabBarLabelStyle: styles.tabLabel,
         tabBarStyle: styles.tabBar,
         headerStyle: styles.header,
@@ -27,7 +27,7 @@ export default function TabLayout() {
         name="index"
         options={{
           title: t('tabs.home'),
-          tabBarIcon: ({ color, size }) => <Ionicons name="home-outline" size={size} color={color} />,
+          tabBarIcon: ({ color, focused }) => <HomeIcon color={color} active={focused} />,
           headerTitle: 'HonduKash',
         }}
       />
@@ -35,7 +35,7 @@ export default function TabLayout() {
         name="invoices"
         options={{
           title: t('tabs.invoices'),
-          tabBarIcon: ({ color, size }) => <Ionicons name="document-text-outline" size={size} color={color} />,
+          tabBarIcon: ({ color, focused }) => <InvoicesIcon color={color} active={focused} />,
           headerShown: false,
         }}
       />
@@ -43,7 +43,7 @@ export default function TabLayout() {
         name="clients"
         options={{
           title: t('tabs.clients'),
-          tabBarIcon: ({ color, size }) => <Ionicons name="people-outline" size={size} color={color} />,
+          tabBarIcon: ({ color, focused }) => <ClientsIcon color={color} active={focused} />,
           headerShown: false,
         }}
       />
@@ -51,7 +51,7 @@ export default function TabLayout() {
         name="products"
         options={{
           title: t('tabs.products'),
-          tabBarIcon: ({ color, size }) => <Ionicons name="cube-outline" size={size} color={color} />,
+          tabBarIcon: ({ color, focused }) => <ProductsIcon color={color} active={focused} />,
           headerShown: false,
         }}
       />
@@ -59,7 +59,7 @@ export default function TabLayout() {
         name="settings"
         options={{
           title: t('tabs.settings'),
-          tabBarIcon: ({ color, size }) => <Ionicons name="settings-outline" size={size} color={color} />,
+          tabBarIcon: ({ color, focused }) => <SettingsIcon color={color} active={focused} />,
           headerShown: false,
         }}
       />
@@ -71,22 +71,27 @@ const createStyles = (c: Colors) =>
   StyleSheet.create({
     tabBar: {
       backgroundColor: c.bg,
+      borderTopWidth: 1,
       borderTopColor: c.border,
       paddingTop: 4,
+      height: 80,
     },
     tabLabel: {
-      fontSize: 11,
+      fontSize: 10,
+      fontFamily: 'DMSans_500Medium',
       fontWeight: '500',
+      letterSpacing: 0.02,
     },
     header: {
       backgroundColor: c.bg,
-      shadowColor: 'transparent',
       borderBottomWidth: 1,
       borderBottomColor: c.border,
     },
     headerTitle: {
+      fontFamily: 'DMSans_700Bold',
       fontWeight: '700',
       fontSize: 18,
       color: c.text,
+      letterSpacing: -0.72,
     },
   })
