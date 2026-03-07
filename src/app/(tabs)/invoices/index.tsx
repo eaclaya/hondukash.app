@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import {
   View,
   Text,
@@ -7,12 +7,15 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  RefreshControl,
 } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
 import { database } from '@/db'
 import { formatCurrency, formatDate } from '@/shared/utils'
 import { useTranslation } from '@/i18n'
 import { useTheme, type Colors } from '@/theme'
+import { useFeatureAccess } from '@/hooks/useFeatureAccess'
+import { useSync } from '@/hooks/useSync'
 import type Invoice from '@/db/models/Invoice'
 import type Quote from '@/db/models/Quote'
 
@@ -54,10 +57,13 @@ export default function InvoicesScreen() {
   const { colors } = useTheme()
   const styles = useMemo(() => createStyles(colors), [colors])
   const STATUS_CONFIG = useMemo(() => getStatusConfig(t, colors), [t, colors])
+  const { canInvoice, canQuote } = useFeatureAccess()
+  const { sync, isSyncing } = useSync()
+  const onRefresh = useCallback(() => { sync() }, [sync])
   const [documents, setDocuments] = useState<ListDocument[]>([])
   const [clientNames, setClientNames] = useState<Record<string, string>>({})
   const [search, setSearch] = useState('')
-  const [docType, setDocType] = useState<DocumentType>('invoices')
+  const [docType, setDocType] = useState<DocumentType>(canInvoice ? 'invoices' : 'quotes')
   const [filter, setFilter] = useState<'all' | 'draft' | 'error'>('all')
   const [isLoading, setIsLoading] = useState(true)
 
@@ -252,29 +258,31 @@ export default function InvoicesScreen() {
     <View style={styles.container}>
       <Stack.Screen options={{ title: t('invoices.title') }} />
 
-      {/* Document Type Toggle */}
-      <View style={styles.docTypeContainer}>
-        <TouchableOpacity
-          style={[styles.docTypeTab, docType === 'invoices' && styles.docTypeTabActive]}
-          onPress={() => setDocType('invoices')}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: docType === 'invoices' }}
-        >
-          <Text style={[styles.docTypeTabText, docType === 'invoices' && styles.docTypeTabTextActive]}>
-            {t('createInvoice.invoiceType')}
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.docTypeTab, docType === 'quotes' && styles.docTypeTabActive]}
-          onPress={() => setDocType('quotes')}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: docType === 'quotes' }}
-        >
-          <Text style={[styles.docTypeTabText, docType === 'quotes' && styles.docTypeTabTextActive]}>
-            {t('createInvoice.quoteType')}
-          </Text>
-        </TouchableOpacity>
-      </View>
+      {/* Document Type Toggle — only show if both features enabled */}
+      {canInvoice && canQuote && (
+        <View style={styles.docTypeContainer}>
+          <TouchableOpacity
+            style={[styles.docTypeTab, docType === 'invoices' && styles.docTypeTabActive]}
+            onPress={() => setDocType('invoices')}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: docType === 'invoices' }}
+          >
+            <Text style={[styles.docTypeTabText, docType === 'invoices' && styles.docTypeTabTextActive]}>
+              {t('createInvoice.invoiceType')}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.docTypeTab, docType === 'quotes' && styles.docTypeTabActive]}
+            onPress={() => setDocType('quotes')}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: docType === 'quotes' }}
+          >
+            <Text style={[styles.docTypeTabText, docType === 'quotes' && styles.docTypeTabTextActive]}>
+              {t('createInvoice.quoteType')}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       <View style={styles.searchContainer}>
         <TextInput
@@ -338,19 +346,24 @@ export default function InvoicesScreen() {
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={renderEmpty}
           showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={isSyncing} onRefresh={onRefresh} tintColor={colors.text} colors={[colors.text]} />
+          }
         />
       )}
 
-      {/* FAB */}
-      <TouchableOpacity
-        style={styles.fab}
-        onPress={() => router.push('/(tabs)/invoices/create')}
-        activeOpacity={0.8}
-        accessibilityRole="button"
-        accessibilityLabel={t('invoices.createNew')}
-      >
-        <Text style={styles.fabIcon}>+</Text>
-      </TouchableOpacity>
+      {/* FAB — show only if user can create the current doc type */}
+      {((docType === 'invoices' && canInvoice) || (docType === 'quotes' && canQuote)) && (
+        <TouchableOpacity
+          style={styles.fab}
+          onPress={() => router.push('/(tabs)/invoices/create')}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel={t('invoices.createNew')}
+        >
+          <Text style={styles.fabIcon}>+</Text>
+        </TouchableOpacity>
+      )}
     </View>
   )
 }

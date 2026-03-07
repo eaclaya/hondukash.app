@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, Image } from 'react-native';
+import { View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, Image, RefreshControl } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { Stack, useRouter } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
@@ -10,6 +10,7 @@ import { calculateTaxAmount } from '@/shared/utils/calculations';
 import { useTranslation } from '@/i18n';
 import { useTheme, type Colors } from '@/theme';
 import { useAuthStore } from '@/stores/auth';
+import { useSync } from '@/hooks/useSync';
 import type Product from '@/db/models/Product';
 import type ProductStore from '@/db/models/ProductStore';
 import type TaxRate from '@/db/models/TaxRate';
@@ -23,6 +24,8 @@ export default function ProductsScreen() {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const storeId = useAuthStore((s) => s.store?.id);
+  const { sync, isSyncing } = useSync();
+  const onRefresh = useCallback(() => { sync(); }, [sync]);
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const styles = useMemo(() => createStyles(colors, viewMode), [colors, viewMode]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -325,6 +328,9 @@ export default function ProductsScreen() {
           contentContainerStyle={styles.flatListContent}
           ListEmptyComponent={renderEmpty}
           showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={isSyncing} onRefresh={onRefresh} tintColor={colors.text} colors={[colors.text]} />
+          }
         />
       )}
     </View>

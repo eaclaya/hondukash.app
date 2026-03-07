@@ -37,6 +37,7 @@ import type Invoice from '@/db/models/Invoice';
 import type InvoiceItem from '@/db/models/InvoiceItem';
 import type Quote from '@/db/models/Quote';
 import type QuoteItem from '@/db/models/QuoteItem';
+import { useFeatureAccess } from '@/hooks/useFeatureAccess';
 
 const PLACEHOLDER_IMAGE = require('@/../assets/img/placeholder.png');
 
@@ -261,19 +262,11 @@ function AddProductsStep() {
       return;
     }
 
-    if (__DEV__) {
-      console.log('[invoice:plp] Loading price list products for priceListId:', draft.clientPriceListId, 'storeId:', store?.id);
-    }
-
     const plpSub = database
       .get<PriceListProduct>('price_list_products')
       .query(Q.where('price_list_id', draft.clientPriceListId))
       .observe()
       .subscribe((results) => {
-        if (__DEV__) {
-          console.log('[invoice:plp] Found', results.length, 'price list products');
-          results.forEach((r) => console.log('[invoice:plp]  -', r.productId, 'price:', r.price, 'storeId:', r.storeId));
-        }
         setPriceListProducts(results);
       });
 
@@ -298,22 +291,6 @@ function AddProductsStep() {
     const ps = getProductStoreInfo(product.id);
     const plp = getPriceListProduct(product.id);
     const result = resolveProductPrice({ base_price: product.basePrice }, ps ? { price: ps.price } : null, plp ? { price: plp.price } : null);
-    if (__DEV__) {
-      console.log(
-        '[invoice:price]',
-        product.sku,
-        '| base:',
-        product.basePrice,
-        '| ps:',
-        ps?.price,
-        '| plp:',
-        plp?.price,
-        '| resolved:',
-        result.price,
-        '| fromPL:',
-        result.fromPriceList
-      );
-    }
     return result;
   };
 
@@ -539,7 +516,6 @@ function ReviewStep() {
   const [selectedDueDays, setSelectedDueDays] = useState<number | null>(null);
   const [editingDiscountIndex, setEditingDiscountIndex] = useState<number | null>(null);
   const [customDiscountValue, setCustomDiscountValue] = useState('');
-  console.log('invoiceCfg', invoiceCfg);
   const discountEnabled = invoiceCfg?.discount_enabled ?? false;
   const discountType = (invoiceCfg?.discount_type ?? 'percentage') as 'percentage' | 'fixed';
   const predefinedRates = invoiceCfg?.predefined_discount_rates ?? [];
@@ -869,13 +845,14 @@ function ConfirmStep({ onSave, onCancel, isSaving }: { onSave: () => void; onCan
   const { t } = useTranslation();
   const { colors } = useTheme();
   const s = useMemo(() => createStyles(colors), [colors]);
+  const { canInvoice, canQuote } = useFeatureAccess();
 
   return (
     <ScrollView style={s.stepContainer} contentContainerStyle={s.confirmContent}>
       <Text style={s.stepTitle}>{t('createInvoice.confirmInvoice')}</Text>
 
-      {/* Document Type Toggle */}
-      {!draft.editingInvoiceId && (
+      {/* Document Type Toggle — only show if not editing and both features enabled */}
+      {!draft.editingInvoiceId && canInvoice && canQuote && (
         <View style={s.reviewSection}>
           <Text style={s.reviewLabel}>{t('createInvoice.documentType')}</Text>
           <View style={s.paymentToggle}>
@@ -895,9 +872,7 @@ function ConfirmStep({ onSave, onCancel, isSaving }: { onSave: () => void; onCan
               accessibilityRole="radio"
               accessibilityState={{ selected: draft.documentType === 'quote' }}
             >
-              <Text style={[s.paymentOptionText, draft.documentType === 'quote' && s.paymentOptionTextActive]}>
-                {t('createInvoice.quoteType')}
-              </Text>
+              <Text style={[s.paymentOptionText, draft.documentType === 'quote' && s.paymentOptionTextActive]}>{t('createInvoice.quoteType')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -927,7 +902,6 @@ function ConfirmStep({ onSave, onCancel, isSaving }: { onSave: () => void; onCan
             <Text style={s.confirmValue}>{draft.dueDate}</Text>
           </View>
         )}
-
       </View>
 
       <View style={s.totalsCard}>
@@ -984,12 +958,17 @@ export default function CreateInvoiceScreen() {
   const { isConnected } = useNetworkStatus();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const { canInvoice, canQuote } = useFeatureAccess();
   const [isSaving, setIsSaving] = useState(false);
 
   // Reset draft when mounting fresh (not editing)
   useEffect(() => {
     if (!draft.editingInvoiceId) {
       draft.reset();
+      // Default to quote if user can't create invoices
+      if (!canInvoice && canQuote) {
+        draft.setDocumentType('quote');
+      }
     }
   }, []);
 
@@ -1018,9 +997,7 @@ export default function CreateInvoiceScreen() {
           });
 
           // Delete old items and create new ones
-          const oldItems = await database.get<InvoiceItem>('invoice_items').query(
-            Q.where('invoice_id', editingId)
-          ).fetch();
+          const oldItems = await database.get<InvoiceItem>('invoice_items').query(Q.where('invoice_id', editingId)).fetch();
           for (const oldItem of oldItems) {
             await oldItem.markAsDeleted();
           }

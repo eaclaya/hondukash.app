@@ -1,9 +1,10 @@
-import { useState, useEffect, useMemo } from 'react';
-import { View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, RefreshControl } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { database } from '@/db';
 import { useTranslation } from '@/i18n';
 import { useTheme, type Colors } from '@/theme';
+import { useSync } from '@/hooks/useSync';
 import type Client from '@/db/models/Client';
 
 export default function ClientsScreen() {
@@ -11,6 +12,8 @@ export default function ClientsScreen() {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const { sync, isSyncing } = useSync();
+  const onRefresh = useCallback(() => { sync(); }, [sync]);
   const [clients, setClients] = useState<Client[]>([]);
   const [search, setSearch] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -146,6 +149,9 @@ export default function ClientsScreen() {
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={renderEmpty}
           showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={isSyncing} onRefresh={onRefresh} tintColor={colors.text} colors={[colors.text]} />
+          }
         />
       )}
 

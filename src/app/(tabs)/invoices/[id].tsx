@@ -18,6 +18,7 @@ import { useInvoiceDraftStore } from '@/stores/invoice-draft'
 import type Invoice from '@/db/models/Invoice'
 import type InvoiceItem from '@/db/models/InvoiceItem'
 import type Product from '@/db/models/Product'
+import { useFeatureAccess } from '@/hooks/useFeatureAccess'
 import type Quote from '@/db/models/Quote'
 import type QuoteItem from '@/db/models/QuoteItem'
 
@@ -49,6 +50,7 @@ export default function InvoiceDetailScreen() {
   const [invoice, setInvoice] = useState<Invoice | null>(null)
   const [items, setItems] = useState<ItemWithProductName[]>([])
   const [clientName, setClientName] = useState<string>('')
+  const { canQuote } = useFeatureAccess()
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
@@ -454,9 +456,11 @@ export default function InvoiceDetailScreen() {
           <TouchableOpacity style={styles.editButton} onPress={handleEdit}>
             <Text style={styles.editButtonText}>{t('invoices.editInvoice')}</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.convertButton} onPress={handleConvertToQuote}>
-            <Text style={styles.convertButtonText}>{t('invoices.convertToQuote')}</Text>
-          </TouchableOpacity>
+          {canQuote && (
+            <TouchableOpacity style={styles.convertButton} onPress={handleConvertToQuote}>
+              <Text style={styles.convertButtonText}>{t('invoices.convertToQuote')}</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity style={styles.deleteButton} onPress={handleDelete}>
             <Text style={styles.deleteButtonText}>{t('common.delete')}</Text>
           </TouchableOpacity>

@@ -1,5 +1,5 @@
-import { useState, useEffect, useMemo } from 'react'
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native'
+import { useState, useEffect, useMemo, useCallback } from 'react'
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, RefreshControl } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useAuthStore } from '@/stores/auth'
 import { useSync } from '@/hooks/useSync'
@@ -9,6 +9,7 @@ import { database } from '@/db'
 import { formatCurrency } from '@/shared/utils'
 import { useTranslation } from '@/i18n'
 import { useTheme, type Colors } from '@/theme'
+import { useFeatureAccess } from '@/hooks/useFeatureAccess'
 import type Invoice from '@/db/models/Invoice'
 import type Product from '@/db/models/Product'
 
@@ -39,6 +40,8 @@ export default function HomeScreen() {
   const { colors } = useTheme()
   const styles = useMemo(() => createStyles(colors), [colors])
   const STATUS_CONFIG = useMemo(() => getStatusConfig(colors), [colors])
+  const { canInvoice, canQuote } = useFeatureAccess()
+  const onRefresh = useCallback(() => { sync() }, [sync])
 
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [clientNames, setClientNames] = useState<Record<string, string>>({})
@@ -114,7 +117,13 @@ export default function HomeScreen() {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      refreshControl={
+        <RefreshControl refreshing={isSyncing} onRefresh={onRefresh} tintColor={colors.text} colors={[colors.text]} />
+      }
+    >
       {/* Header */}
       <View style={styles.header}>
         <View>
@@ -208,13 +217,15 @@ export default function HomeScreen() {
       </View>
 
       {/* CTA Button */}
-      <TouchableOpacity
-        style={styles.ctaButton}
-        onPress={() => router.push('/(tabs)/invoices/create')}
-        activeOpacity={0.8}
-      >
-        <Text style={styles.ctaButtonText}>+ {t('home.createNewInvoice')}</Text>
-      </TouchableOpacity>
+      {(canInvoice || canQuote) && (
+        <TouchableOpacity
+          style={styles.ctaButton}
+          onPress={() => router.push('/(tabs)/invoices/create')}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.ctaButtonText}>+ {t('home.createNewInvoice')}</Text>
+        </TouchableOpacity>
+      )}
     </ScrollView>
   )
 }
