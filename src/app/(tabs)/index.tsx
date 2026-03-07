@@ -41,7 +41,9 @@ export default function HomeScreen() {
   const styles = useMemo(() => createStyles(colors), [colors])
   const STATUS_CONFIG = useMemo(() => getStatusConfig(colors), [colors])
   const { canInvoice, canQuote } = useFeatureAccess()
-  const onRefresh = useCallback(() => { sync() }, [sync])
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const onRefresh = useCallback(() => { setIsRefreshing(true); sync() }, [sync])
+  useEffect(() => { if (!isSyncing) setIsRefreshing(false) }, [isSyncing])
 
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [clientNames, setClientNames] = useState<Record<string, string>>({})
@@ -121,7 +123,7 @@ export default function HomeScreen() {
       style={styles.container}
       contentContainerStyle={styles.content}
       refreshControl={
-        <RefreshControl refreshing={isSyncing} onRefresh={onRefresh} tintColor={colors.text} colors={[colors.text]} />
+        <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor={colors.text} colors={[colors.text]} />
       }
     >
       {/* Header */}

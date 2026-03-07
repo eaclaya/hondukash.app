@@ -59,7 +59,9 @@ export default function InvoicesScreen() {
   const STATUS_CONFIG = useMemo(() => getStatusConfig(t, colors), [t, colors])
   const { canInvoice, canQuote } = useFeatureAccess()
   const { sync, isSyncing } = useSync()
-  const onRefresh = useCallback(() => { sync() }, [sync])
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const onRefresh = useCallback(() => { setIsRefreshing(true); sync() }, [sync])
+  useEffect(() => { if (!isSyncing) setIsRefreshing(false) }, [isSyncing])
   const [documents, setDocuments] = useState<ListDocument[]>([])
   const [clientNames, setClientNames] = useState<Record<string, string>>({})
   const [search, setSearch] = useState('')
@@ -347,7 +349,7 @@ export default function InvoicesScreen() {
           ListEmptyComponent={renderEmpty}
           showsVerticalScrollIndicator={false}
           refreshControl={
-            <RefreshControl refreshing={isSyncing} onRefresh={onRefresh} tintColor={colors.text} colors={[colors.text]} />
+            <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor={colors.text} colors={[colors.text]} />
           }
         />
       )}

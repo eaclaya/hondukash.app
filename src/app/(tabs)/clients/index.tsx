@@ -13,7 +13,9 @@ export default function ClientsScreen() {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { sync, isSyncing } = useSync();
-  const onRefresh = useCallback(() => { sync(); }, [sync]);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const onRefresh = useCallback(() => { setIsRefreshing(true); sync(); }, [sync]);
+  useEffect(() => { if (!isSyncing) setIsRefreshing(false); }, [isSyncing]);
   const [clients, setClients] = useState<Client[]>([]);
   const [search, setSearch] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -150,7 +152,7 @@ export default function ClientsScreen() {
           ListEmptyComponent={renderEmpty}
           showsVerticalScrollIndicator={false}
           refreshControl={
-            <RefreshControl refreshing={isSyncing} onRefresh={onRefresh} tintColor={colors.text} colors={[colors.text]} />
+            <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor={colors.text} colors={[colors.text]} />
           }
         />
       )}

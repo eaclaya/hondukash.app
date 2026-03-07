@@ -99,11 +99,9 @@ export default function CreateClientScreen() {
         })
       })
 
+      showToast(t('common.success'), 'success')
       if (isConnected) {
-        // Fire-and-forget: sync immediately so record gets pushed to server
         runSync().catch(() => {})
-      } else {
-        showToast(t('common.savedOffline'), 'info')
       }
       router.back()
     } catch (error) {

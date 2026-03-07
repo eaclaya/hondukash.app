@@ -25,7 +25,9 @@ export default function ProductsScreen() {
   const { colors } = useTheme();
   const storeId = useAuthStore((s) => s.store?.id);
   const { sync, isSyncing } = useSync();
-  const onRefresh = useCallback(() => { sync(); }, [sync]);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const onRefresh = useCallback(() => { setIsRefreshing(true); sync(); }, [sync]);
+  useEffect(() => { if (!isSyncing) setIsRefreshing(false); }, [isSyncing]);
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const styles = useMemo(() => createStyles(colors, viewMode), [colors, viewMode]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -329,7 +331,7 @@ export default function ProductsScreen() {
           ListEmptyComponent={renderEmpty}
           showsVerticalScrollIndicator={false}
           refreshControl={
-            <RefreshControl refreshing={isSyncing} onRefresh={onRefresh} tintColor={colors.text} colors={[colors.text]} />
+            <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor={colors.text} colors={[colors.text]} />
           }
         />
       )}
