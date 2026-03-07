@@ -35,6 +35,8 @@ import type TaxRate from '@/db/models/TaxRate';
 import type PriceListProduct from '@/db/models/PriceListProduct';
 import type Invoice from '@/db/models/Invoice';
 import type InvoiceItem from '@/db/models/InvoiceItem';
+import type Quote from '@/db/models/Quote';
+import type QuoteItem from '@/db/models/QuoteItem';
 
 const PLACEHOLDER_IMAGE = require('@/../assets/img/placeholder.png');
 
@@ -106,7 +108,7 @@ const createStepStyles = (c: Colors) =>
       fontWeight: '500',
       color: c.textMuted,
       marginLeft: 4,
-      letterSpacing: 0.66,
+      letterSpacing: 0.66
     },
     labelActive: {
       color: c.text
@@ -535,7 +537,9 @@ function ReviewStep() {
   const invoiceCfg = useConfigStore((st) => st.config?.invoices);
   const DUE_DAY_OPTIONS = [15, 30, 45, 60, 90] as const;
   const [selectedDueDays, setSelectedDueDays] = useState<number | null>(null);
-
+  const [editingDiscountIndex, setEditingDiscountIndex] = useState<number | null>(null);
+  const [customDiscountValue, setCustomDiscountValue] = useState('');
+  console.log('invoiceCfg', invoiceCfg);
   const discountEnabled = invoiceCfg?.discount_enabled ?? false;
   const discountType = (invoiceCfg?.discount_type ?? 'percentage') as 'percentage' | 'fixed';
   const predefinedRates = invoiceCfg?.predefined_discount_rates ?? [];
@@ -561,7 +565,7 @@ function ReviewStep() {
       manualDiscountType: manualType,
       manualDiscountValue: manualValue,
       taxAmount,
-      total,
+      total
     });
   };
 
@@ -583,6 +587,25 @@ function ReviewStep() {
       const discountAmt = calculateDiscountAmount(item.quantity, item.unitPrice, discountType, rate);
       recalcLine(index, item.quantity, discountAmt, discountType, rate);
     }
+    setEditingDiscountIndex(null);
+    setCustomDiscountValue('');
+  };
+
+  const handleApplyCustomDiscount = (index: number) => {
+    const val = parseFloat(customDiscountValue);
+    if (isNaN(val) || val <= 0) return;
+    const item = draft.items[index];
+    const discountAmt = calculateDiscountAmount(item.quantity, item.unitPrice, discountType, val);
+    recalcLine(index, item.quantity, discountAmt, discountType, val);
+    setEditingDiscountIndex(null);
+    setCustomDiscountValue('');
+  };
+
+  const handleClearDiscount = (index: number) => {
+    const item = draft.items[index];
+    recalcLine(index, item.quantity, 0, null, 0);
+    setEditingDiscountIndex(null);
+    setCustomDiscountValue('');
   };
 
   return (
@@ -601,12 +624,11 @@ function ReviewStep() {
           <View key={index} style={s.reviewItemCard}>
             {/* Top row: image + info + remove */}
             <View style={s.reviewItemHeader}>
-              <Image
-                source={item.productThumbUrl ? { uri: item.productThumbUrl } : PLACEHOLDER_IMAGE}
-                style={s.reviewItemImage}
-              />
+              <Image source={item.productThumbUrl ? { uri: item.productThumbUrl } : PLACEHOLDER_IMAGE} style={s.reviewItemImage} />
               <View style={s.reviewItemMeta}>
-                <Text style={s.reviewItemName} numberOfLines={2}>{item.productName}</Text>
+                <Text style={s.reviewItemName} numberOfLines={2}>
+                  {item.productName}
+                </Text>
                 {item.sku && <Text style={s.reviewItemSku}>SKU: {item.sku}</Text>}
                 <Text style={s.reviewItemUnitPrice}>
                   {formatCurrency(item.unitPrice)}
@@ -648,11 +670,11 @@ function ReviewStep() {
               <Text style={s.reviewItemTotal}>{formatCurrency(item.total)}</Text>
             </View>
 
-            {/* Discount chips */}
-            {discountEnabled && predefinedRates.length > 0 && (
+            {/* Discount controls */}
+            {discountEnabled && discountType === 'percentage' && (
               <View style={s.discountRow}>
                 {predefinedRates.map((rate) => {
-                  const isActive = item.manualDiscountType === discountType && item.manualDiscountValue === rate;
+                  const isActive = item.manualDiscountType === 'percentage' && item.manualDiscountValue === rate;
                   return (
                     <TouchableOpacity
                       key={rate}
@@ -661,19 +683,84 @@ function ReviewStep() {
                       accessibilityRole="button"
                       accessibilityState={{ selected: isActive }}
                     >
-                      <Text style={[s.discountChipText, isActive && s.discountChipTextActive]}>
-                        {discountType === 'percentage' ? `${rate}%` : formatCurrency(rate)}
-                      </Text>
+                      <Text style={[s.discountChipText, isActive && s.discountChipTextActive]}>{`${rate}%`}</Text>
                     </TouchableOpacity>
                   );
                 })}
                 {item.discountAmount > 0 && (
-                  <Text style={s.discountApplied}>−{formatCurrency(item.discountAmount)}</Text>
+                  <TouchableOpacity
+                    onPress={() => handleClearDiscount(index)}
+                    style={s.discountClearBtn}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('createInvoice.clearDiscount')}
+                  >
+                    <Text style={s.discountApplied}>−{formatCurrency(item.discountAmount)} ×</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+            {discountEnabled && discountType === 'fixed' && (
+              <View style={s.discountRow}>
+                {editingDiscountIndex === index ? (
+                  <View style={s.customDiscountRow}>
+                    <TextInput
+                      style={s.customDiscountInput}
+                      value={customDiscountValue}
+                      onChangeText={setCustomDiscountValue}
+                      keyboardType="numeric"
+                      placeholder="$"
+                      placeholderTextColor={colors.placeholder}
+                      autoFocus
+                      returnKeyType="done"
+                      onSubmitEditing={() => handleApplyCustomDiscount(index)}
+                    />
+                    <TouchableOpacity style={s.customDiscountApplyBtn} onPress={() => handleApplyCustomDiscount(index)} accessibilityRole="button">
+                      <Text style={s.customDiscountApplyText}>OK</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={s.customDiscountCancelBtn}
+                      onPress={() => {
+                        setEditingDiscountIndex(null);
+                        setCustomDiscountValue('');
+                      }}
+                      accessibilityRole="button"
+                    >
+                      <Text style={s.customDiscountCancelText}>×</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <TouchableOpacity
+                    style={[s.discountChip, item.discountAmount > 0 && s.discountChipActive]}
+                    onPress={() => {
+                      setEditingDiscountIndex(index);
+                      setCustomDiscountValue(item.manualDiscountValue > 0 ? String(item.manualDiscountValue) : '');
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('invoices.discount')}
+                  >
+                    <Text style={[s.discountChipText, item.discountAmount > 0 && s.discountChipTextActive]}>
+                      {item.discountAmount > 0 ? formatCurrency(item.manualDiscountValue) : t('invoices.discount')}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+                {item.discountAmount > 0 && (
+                  <TouchableOpacity
+                    onPress={() => handleClearDiscount(index)}
+                    style={s.discountClearBtn}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('createInvoice.clearDiscount')}
+                  >
+                    <Text style={s.discountApplied}>−{formatCurrency(item.discountAmount)} ×</Text>
+                  </TouchableOpacity>
                 )}
               </View>
             )}
             {!discountEnabled && item.discountAmount > 0 && (
-              <Text style={s.discountApplied}>−{formatCurrency(item.discountAmount)} {t('invoices.discount').toLowerCase()}</Text>
+              <Text style={s.discountApplied}>
+                −{formatCurrency(item.discountAmount)} {t('invoices.discount').toLowerCase()}
+              </Text>
             )}
           </View>
         ))}
@@ -777,7 +864,7 @@ function ReviewStep() {
 
 // ---------- Step 3: Confirm ----------
 
-function ConfirmStep({ onSave, isSaving }: { onSave: () => void; isSaving: boolean }) {
+function ConfirmStep({ onSave, onCancel, isSaving }: { onSave: () => void; onCancel: () => void; isSaving: boolean }) {
   const draft = useInvoiceDraftStore();
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -787,9 +874,36 @@ function ConfirmStep({ onSave, isSaving }: { onSave: () => void; isSaving: boole
     <ScrollView style={s.stepContainer} contentContainerStyle={s.confirmContent}>
       <Text style={s.stepTitle}>{t('createInvoice.confirmInvoice')}</Text>
 
-      <View style={s.confirmCard}>
-        <Text style={s.confirmDraftNumber}>{t('invoices.draft')}</Text>
+      {/* Document Type Toggle */}
+      {!draft.editingInvoiceId && (
+        <View style={s.reviewSection}>
+          <Text style={s.reviewLabel}>{t('createInvoice.documentType')}</Text>
+          <View style={s.paymentToggle}>
+            <TouchableOpacity
+              style={[s.paymentOption, draft.documentType === 'invoice' && s.paymentOptionActive]}
+              onPress={() => draft.setDocumentType('invoice')}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: draft.documentType === 'invoice' }}
+            >
+              <Text style={[s.paymentOptionText, draft.documentType === 'invoice' && s.paymentOptionTextActive]}>
+                {t('createInvoice.invoiceType')}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[s.paymentOption, draft.documentType === 'quote' && s.paymentOptionActive]}
+              onPress={() => draft.setDocumentType('quote')}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: draft.documentType === 'quote' }}
+            >
+              <Text style={[s.paymentOptionText, draft.documentType === 'quote' && s.paymentOptionTextActive]}>
+                {t('createInvoice.quoteType')}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
 
+      <View style={s.confirmCard}>
         <View style={s.confirmRow}>
           <Text style={s.confirmLabel}>{t('invoices.client')}</Text>
           <Text style={s.confirmValue}>{draft.clientName}</Text>
@@ -800,26 +914,41 @@ function ConfirmStep({ onSave, isSaving }: { onSave: () => void; isSaving: boole
           <Text style={s.confirmValue}>{draft.items.length}</Text>
         </View>
 
-        <View style={s.confirmRow}>
-          <Text style={s.confirmLabel}>{t('createInvoice.payment')}</Text>
-          <Text style={s.confirmValue}>{draft.paymentType === 'cash' ? t('invoices.cash') : t('invoices.credit')}</Text>
-        </View>
+        {draft.documentType === 'invoice' && (
+          <View style={s.confirmRow}>
+            <Text style={s.confirmLabel}>{t('createInvoice.payment')}</Text>
+            <Text style={s.confirmValue}>{draft.paymentType === 'cash' ? t('invoices.cash') : t('invoices.credit')}</Text>
+          </View>
+        )}
 
-        {draft.paymentType === 'credit' && draft.dueDate && (
+        {draft.documentType === 'invoice' && draft.paymentType === 'credit' && draft.dueDate && (
           <View style={s.confirmRow}>
             <Text style={s.confirmLabel}>{t('createInvoice.dueDateLabel')}</Text>
             <Text style={s.confirmValue}>{draft.dueDate}</Text>
           </View>
         )}
 
-        <View style={[s.confirmRow, s.confirmTotalRow]}>
-          <Text style={s.confirmTotalLabel}>{t('invoices.total')}</Text>
-          <Text style={s.confirmTotalValue}>{formatCurrency(draft.total)}</Text>
-        </View>
       </View>
 
-      <View style={s.confirmNote}>
-        <Text style={s.confirmNoteText}>{t('createInvoice.draftSaveNote')}</Text>
+      <View style={s.totalsCard}>
+        <View style={s.totalLine}>
+          <Text style={s.totalLineLabel}>{t('invoices.subtotal')}</Text>
+          <Text style={s.totalLineValue}>{formatCurrency(draft.subtotal)}</Text>
+        </View>
+        {draft.discountAmount > 0 && (
+          <View style={s.totalLine}>
+            <Text style={s.totalLineLabel}>{t('invoices.discount')}</Text>
+            <Text style={[s.totalLineValue, s.discountValue]}>−{formatCurrency(draft.discountAmount)}</Text>
+          </View>
+        )}
+        <View style={s.totalLine}>
+          <Text style={s.totalLineLabel}>{t('invoices.tax')}</Text>
+          <Text style={s.totalLineValue}>{formatCurrency(draft.taxAmount)}</Text>
+        </View>
+        <View style={[s.totalLine, s.grandTotalLine]}>
+          <Text style={s.grandTotalLabel}>{t('invoices.total')}</Text>
+          <Text style={s.grandTotalValue}>{formatCurrency(draft.total)}</Text>
+        </View>
       </View>
 
       <TouchableOpacity
@@ -830,8 +959,17 @@ function ConfirmStep({ onSave, isSaving }: { onSave: () => void; isSaving: boole
         accessibilityRole="button"
         accessibilityLabel={t('createInvoice.save')}
       >
-        <Text style={s.saveButtonText}>{isSaving ? t('common.saving') : t('common.save')}</Text>
+        <Text style={s.saveButtonText}>{isSaving ? t('common.saving') : t('createInvoice.save')}</Text>
       </TouchableOpacity>
+
+      <View style={s.confirmBottomActions}>
+        <TouchableOpacity style={s.confirmBackBtn} onPress={draft.prevStep} accessibilityRole="button" accessibilityLabel={t('common.back')}>
+          <Text style={s.confirmBackBtnText}>{t('common.back')}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={s.confirmCancelBtn} onPress={onCancel} accessibilityRole="button" accessibilityLabel={t('common.cancel')}>
+          <Text style={s.confirmCancelBtnText}>{t('common.cancel')}</Text>
+        </TouchableOpacity>
+      </View>
     </ScrollView>
   );
 }
@@ -848,56 +986,140 @@ export default function CreateInvoiceScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Reset draft when mounting fresh
+  // Reset draft when mounting fresh (not editing)
   useEffect(() => {
-    draft.reset();
+    if (!draft.editingInvoiceId) {
+      draft.reset();
+    }
   }, []);
 
   const handleSave = async () => {
     setIsSaving(true);
+    const editingId = draft.editingInvoiceId;
 
     try {
       await database.write(async () => {
-        const now = new Date();
-        const draftNumber = `Borrador-${now.getFullYear()}-${String(now.getDate()).padStart(2, '0')}${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
-
-        const invoice = await database.get<Invoice>('invoices').create((inv: any) => {
-          inv.invoiceNumber = draftNumber;
-          inv.clientId = draft.clientId;
-          inv.storeId = authStore.store?.id ?? '';
-          inv.status = 'draft';
-          inv.paymentType = draft.paymentType;
-          inv.issueDate = toISODate();
-          inv.dueDate = draft.dueDate;
-          inv.subtotal = draft.subtotal;
-          inv.taxAmount = draft.taxAmount;
-          inv.discountAmount = draft.discountAmount;
-          inv.total = draft.total;
-          inv.balance = draft.total;
-          inv.notes = draft.notes;
-          inv.salesmanId = draft.salesmanId;
-          inv.isLocal = true;
-        });
-
-        for (const item of draft.items) {
-          await database.get<InvoiceItem>('invoice_items').create((ii: any) => {
-            ii.invoiceId = invoice.id;
-            ii.productId = item.productId;
-            ii.sku = item.sku;
-            ii.description = item.description;
-            ii.quantity = item.quantity;
-            ii.unitPrice = item.unitPrice;
-            ii.baseUnitPrice = item.baseUnitPrice;
-            ii.costPrice = item.costPrice;
-            ii.discountAmount = item.discountAmount;
-            ii.taxAmount = item.taxAmount;
-            ii.total = item.total;
-            ii.taxRateId = item.taxRateId;
-            ii.taxRateValue = item.taxRateValue;
-            ii.taxRateType = item.taxRateType;
-            ii.manualDiscountType = item.manualDiscountType;
-            ii.manualDiscountValue = item.manualDiscountValue;
+        if (editingId) {
+          // Edit mode: update existing invoice
+          const existing = await database.get<Invoice>('invoices').find(editingId);
+          await existing.update((inv: any) => {
+            inv.clientId = draft.clientId;
+            inv.paymentType = draft.paymentType;
+            inv.dueDate = draft.dueDate;
+            inv.subtotal = draft.subtotal;
+            inv.taxAmount = draft.taxAmount;
+            inv.discountAmount = draft.discountAmount;
+            inv.total = draft.total;
+            inv.balance = draft.total;
+            inv.notes = draft.notes;
+            inv.salesmanId = draft.salesmanId;
+            inv.isLocal = true;
+            inv.syncErrorJson = null;
           });
+
+          // Delete old items and create new ones
+          const oldItems = await database.get<InvoiceItem>('invoice_items').query(
+            Q.where('invoice_id', editingId)
+          ).fetch();
+          for (const oldItem of oldItems) {
+            await oldItem.markAsDeleted();
+          }
+
+          for (const item of draft.items) {
+            await database.get<InvoiceItem>('invoice_items').create((ii: any) => {
+              ii.invoiceId = editingId;
+              ii.productId = item.productId;
+              ii.sku = item.sku;
+              ii.description = item.description;
+              ii.quantity = item.quantity;
+              ii.unitPrice = item.unitPrice;
+              ii.baseUnitPrice = item.baseUnitPrice;
+              ii.costPrice = item.costPrice;
+              ii.discountAmount = item.discountAmount;
+              ii.taxAmount = item.taxAmount;
+              ii.total = item.total;
+              ii.taxRateId = item.taxRateId;
+              ii.taxRateValue = item.taxRateValue;
+              ii.taxRateType = item.taxRateType;
+              ii.manualDiscountType = item.manualDiscountType;
+              ii.manualDiscountValue = item.manualDiscountValue;
+            });
+          }
+        } else if (draft.documentType === 'quote') {
+          // Create mode: new quote
+          const now = new Date();
+          const draftNumber = `Cotización-${now.getFullYear()}-${String(now.getDate()).padStart(2, '0')}${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
+
+          const quote = await database.get<Quote>('quotes').create((q: any) => {
+            q.quoteNumber = draftNumber;
+            q.clientId = draft.clientId;
+            q.storeId = authStore.store?.id ?? '';
+            q.status = 'draft';
+            q.issueDate = toISODate();
+            q.expiryDate = draft.dueDate;
+            q.subtotal = draft.subtotal;
+            q.taxAmount = draft.taxAmount;
+            q.total = draft.total;
+            q.notes = draft.notes;
+            q.isLocal = true;
+          });
+
+          for (const item of draft.items) {
+            await database.get<QuoteItem>('quote_items').create((qi: any) => {
+              qi.quoteId = quote.id;
+              qi.productId = item.productId;
+              qi.sku = item.sku;
+              qi.description = item.description;
+              qi.quantity = item.quantity;
+              qi.unitPrice = item.unitPrice;
+              qi.discountAmount = item.discountAmount;
+              qi.taxAmount = item.taxAmount;
+              qi.total = item.total;
+            });
+          }
+        } else {
+          // Create mode: new invoice
+          const now = new Date();
+          const draftNumber = `Borrador-${now.getFullYear()}-${String(now.getDate()).padStart(2, '0')}${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
+
+          const invoice = await database.get<Invoice>('invoices').create((inv: any) => {
+            inv.invoiceNumber = draftNumber;
+            inv.clientId = draft.clientId;
+            inv.storeId = authStore.store?.id ?? '';
+            inv.status = 'draft';
+            inv.paymentType = draft.paymentType;
+            inv.issueDate = toISODate();
+            inv.dueDate = draft.dueDate;
+            inv.subtotal = draft.subtotal;
+            inv.taxAmount = draft.taxAmount;
+            inv.discountAmount = draft.discountAmount;
+            inv.total = draft.total;
+            inv.balance = draft.total;
+            inv.notes = draft.notes;
+            inv.salesmanId = draft.salesmanId;
+            inv.isLocal = true;
+          });
+
+          for (const item of draft.items) {
+            await database.get<InvoiceItem>('invoice_items').create((ii: any) => {
+              ii.invoiceId = invoice.id;
+              ii.productId = item.productId;
+              ii.sku = item.sku;
+              ii.description = item.description;
+              ii.quantity = item.quantity;
+              ii.unitPrice = item.unitPrice;
+              ii.baseUnitPrice = item.baseUnitPrice;
+              ii.costPrice = item.costPrice;
+              ii.discountAmount = item.discountAmount;
+              ii.taxAmount = item.taxAmount;
+              ii.total = item.total;
+              ii.taxRateId = item.taxRateId;
+              ii.taxRateValue = item.taxRateValue;
+              ii.taxRateType = item.taxRateType;
+              ii.manualDiscountType = item.manualDiscountType;
+              ii.manualDiscountValue = item.manualDiscountValue;
+            });
+          }
         }
       });
 
@@ -914,6 +1136,20 @@ export default function CreateInvoiceScreen() {
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleCancel = () => {
+    Alert.alert(t('createInvoice.discardTitle'), t('createInvoice.discardMessage'), [
+      { text: t('createInvoice.keepEditing'), style: 'cancel' },
+      {
+        text: t('common.discard'),
+        style: 'destructive',
+        onPress: () => {
+          draft.reset();
+          router.back();
+        }
+      }
+    ]);
   };
 
   const canGoNext = () => {
@@ -939,7 +1175,7 @@ export default function CreateInvoiceScreen() {
       case 2:
         return <ReviewStep />;
       case 3:
-        return <ConfirmStep onSave={handleSave} isSaving={isSaving} />;
+        return <ConfirmStep onSave={handleSave} onCancel={handleCancel} isSaving={isSaving} />;
       default:
         return null;
     }
@@ -950,7 +1186,7 @@ export default function CreateInvoiceScreen() {
       <View style={styles.flex}>
         <Stack.Screen
           options={{
-            title: t('createInvoice.title'),
+            title: draft.editingInvoiceId ? t('invoices.editInvoice') : t('createInvoice.title'),
             headerLeft: () => (
               <TouchableOpacity
                 onPress={() => {
@@ -1042,7 +1278,7 @@ const createStyles = (c: Colors) =>
       fontWeight: '700',
       color: c.text,
       marginBottom: 12,
-      letterSpacing: -0.8,
+      letterSpacing: -0.8
     },
     quickCreateButton: {
       paddingHorizontal: 12,
@@ -1093,7 +1329,7 @@ const createStyles = (c: Colors) =>
       borderRadius: 22,
       padding: 14,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: c.border
     },
     clientCardSelected: {
       backgroundColor: c.badge,
@@ -1163,7 +1399,7 @@ const createStyles = (c: Colors) =>
       borderRadius: 22,
       padding: 14,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: c.border
     },
     productCardAdded: {
       borderWidth: 2,
@@ -1226,7 +1462,7 @@ const createStyles = (c: Colors) =>
       fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
       color: c.statusActive,
-      letterSpacing: 0.66,
+      letterSpacing: 0.66
     },
     emptySmall: {
       alignItems: 'center',
@@ -1254,7 +1490,7 @@ const createStyles = (c: Colors) =>
       width: '100%',
       maxWidth: 360,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: c.border
     },
     modalProductImage: {
       width: 200,
@@ -1341,7 +1577,7 @@ const createStyles = (c: Colors) =>
       backgroundColor: c.bgSecondary,
       alignItems: 'center',
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: c.border
     },
     modalCancelText: {
       fontSize: 15,
@@ -1375,21 +1611,21 @@ const createStyles = (c: Colors) =>
       padding: 14,
       marginBottom: 20,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: c.border
     },
     reviewClientLabel: {
       fontSize: 13,
       fontFamily: 'DMSans_400Regular',
       fontWeight: '400',
       color: c.textSecondary,
-      marginRight: 8,
+      marginRight: 8
     },
     reviewClientName: {
       fontSize: 15,
       fontFamily: 'DMSans_700Bold',
       fontWeight: '700',
       color: c.text,
-      flex: 1,
+      flex: 1
     },
     reviewSection: {
       marginBottom: 20
@@ -1409,42 +1645,42 @@ const createStyles = (c: Colors) =>
       padding: 14,
       marginBottom: 10,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: c.border
     },
     reviewItemHeader: {
       flexDirection: 'row',
-      alignItems: 'flex-start',
+      alignItems: 'flex-start'
     },
     reviewItemImage: {
       width: 56,
       height: 56,
       borderRadius: 14,
-      backgroundColor: c.bgSecondary,
+      backgroundColor: c.bgSecondary
     },
     reviewItemMeta: {
       flex: 1,
       marginLeft: 12,
-      marginRight: 8,
+      marginRight: 8
     },
     reviewItemName: {
       fontSize: 15,
       fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
       color: c.text,
-      marginBottom: 2,
+      marginBottom: 2
     },
     reviewItemSku: {
       fontSize: 12,
       fontFamily: 'DMSans_400Regular',
       fontWeight: '400',
       color: c.textMuted,
-      marginBottom: 2,
+      marginBottom: 2
     },
     reviewItemUnitPrice: {
       fontSize: 13,
       fontFamily: 'DMSans_400Regular',
       fontWeight: '400',
-      color: c.textSecondary,
+      color: c.textSecondary
     },
     reviewRemoveBtn: {
       width: 28,
@@ -1452,14 +1688,14 @@ const createStyles = (c: Colors) =>
       borderRadius: 14,
       backgroundColor: c.bgSecondary,
       alignItems: 'center',
-      justifyContent: 'center',
+      justifyContent: 'center'
     },
     reviewRemoveText: {
       fontSize: 18,
       fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
       color: c.textMuted,
-      lineHeight: 20,
+      lineHeight: 20
     },
     reviewItemFooter: {
       flexDirection: 'row',
@@ -1468,7 +1704,7 @@ const createStyles = (c: Colors) =>
       marginTop: 12,
       paddingTop: 12,
       borderTopWidth: 1,
-      borderTopColor: c.borderLight,
+      borderTopColor: c.borderLight
     },
     reviewQtyRow: {
       flexDirection: 'row',
@@ -1476,19 +1712,19 @@ const createStyles = (c: Colors) =>
       backgroundColor: c.bgSecondary,
       borderRadius: 12,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: c.border
     },
     reviewQtyBtn: {
       width: 36,
       height: 36,
       alignItems: 'center',
-      justifyContent: 'center',
+      justifyContent: 'center'
     },
     reviewQtyBtnText: {
       fontSize: 18,
       fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
-      color: c.text,
+      color: c.text
     },
     reviewQtyValue: {
       fontSize: 15,
@@ -1500,13 +1736,13 @@ const createStyles = (c: Colors) =>
       borderLeftWidth: 1,
       borderRightWidth: 1,
       borderColor: c.border,
-      paddingVertical: 6,
+      paddingVertical: 6
     },
     reviewItemTotal: {
       fontSize: 17,
       fontFamily: 'DMSans_700Bold',
       fontWeight: '700',
-      color: c.text,
+      color: c.text
     },
     discountRow: {
       flexDirection: 'row',
@@ -1516,7 +1752,7 @@ const createStyles = (c: Colors) =>
       marginTop: 10,
       paddingTop: 10,
       borderTopWidth: 1,
-      borderTopColor: c.borderLight,
+      borderTopColor: c.borderLight
     },
     discountChip: {
       paddingHorizontal: 10,
@@ -1524,26 +1760,73 @@ const createStyles = (c: Colors) =>
       borderRadius: 20,
       backgroundColor: c.bgSecondary,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: c.border
     },
     discountChipActive: {
       backgroundColor: c.primary,
-      borderColor: c.primary,
+      borderColor: c.primary
     },
     discountChipText: {
       fontSize: 12,
       fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
-      color: c.textSecondary,
+      color: c.textSecondary
     },
     discountChipTextActive: {
-      color: c.primaryText,
+      color: c.primaryText
     },
     discountApplied: {
       fontSize: 12,
       fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
-      color: c.danger,
+      color: c.danger
+    },
+    customDiscountRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4
+    },
+    customDiscountInput: {
+      width: 56,
+      height: 30,
+      borderRadius: 15,
+      borderWidth: 1,
+      borderColor: c.primary,
+      backgroundColor: c.bgSecondary,
+      paddingHorizontal: 8,
+      fontSize: 12,
+      fontFamily: 'DMSans_600SemiBold',
+      color: c.text,
+      textAlign: 'center'
+    },
+    customDiscountApplyBtn: {
+      height: 30,
+      paddingHorizontal: 10,
+      borderRadius: 15,
+      backgroundColor: c.primary,
+      alignItems: 'center',
+      justifyContent: 'center'
+    },
+    customDiscountApplyText: {
+      fontSize: 12,
+      fontFamily: 'DMSans_700Bold',
+      fontWeight: '700',
+      color: c.primaryText
+    },
+    customDiscountCancelBtn: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: c.bgSecondary,
+      alignItems: 'center',
+      justifyContent: 'center'
+    },
+    customDiscountCancelText: {
+      fontSize: 16,
+      color: c.textSecondary
+    },
+    discountClearBtn: {
+      marginLeft: 2
     },
     paymentToggle: {
       flexDirection: 'row',
@@ -1627,7 +1910,7 @@ const createStyles = (c: Colors) =>
       padding: 16,
       marginTop: 8,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: c.border
     },
     totalLine: {
       flexDirection: 'row',
@@ -1667,7 +1950,7 @@ const createStyles = (c: Colors) =>
       fontFamily: 'DMSans_700Bold',
       fontWeight: '700',
       color: c.primary,
-      letterSpacing: -0.88,
+      letterSpacing: -0.88
     },
 
     // Confirm Step
@@ -1689,7 +1972,7 @@ const createStyles = (c: Colors) =>
       color: c.text,
       marginBottom: 16,
       textAlign: 'center',
-      letterSpacing: -0.8,
+      letterSpacing: -0.8
     },
     confirmRow: {
       flexDirection: 'row',
@@ -1729,7 +2012,7 @@ const createStyles = (c: Colors) =>
       fontFamily: 'DMSans_700Bold',
       fontWeight: '700',
       color: c.primary,
-      letterSpacing: -0.88,
+      letterSpacing: -0.88
     },
     confirmNote: {
       backgroundColor: c.badge,
@@ -1760,6 +2043,37 @@ const createStyles = (c: Colors) =>
       fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600'
     },
+    confirmBottomActions: {
+      flexDirection: 'row',
+      justifyContent: 'center',
+      gap: 16,
+      marginTop: 20
+    },
+    confirmBackBtn: {
+      paddingHorizontal: 20,
+      paddingVertical: 12,
+      borderRadius: 18,
+      backgroundColor: c.bgSecondary,
+      borderWidth: 1,
+      borderColor: c.border
+    },
+    confirmBackBtnText: {
+      fontSize: 15,
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600',
+      color: c.textSecondary
+    },
+    confirmCancelBtn: {
+      paddingHorizontal: 20,
+      paddingVertical: 12,
+      borderRadius: 18
+    },
+    confirmCancelBtnText: {
+      fontSize: 15,
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600',
+      color: c.danger
+    },
 
     // Navigation Bar
     navBar: {
@@ -1770,7 +2084,7 @@ const createStyles = (c: Colors) =>
       paddingVertical: 12,
       backgroundColor: c.card,
       borderTopWidth: 1,
-      borderTopColor: c.border,
+      borderTopColor: c.border
     },
     backButton: {
       paddingHorizontal: 20,
@@ -1778,7 +2092,7 @@ const createStyles = (c: Colors) =>
       borderRadius: 18,
       backgroundColor: c.bgSecondary,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: c.border
     },
     backButtonText: {
       fontSize: 15,

@@ -21,6 +21,8 @@ const es = {
 
   status: {
     draft: 'Borrador',
+    local: 'Local',
+    remote: 'Remoto',
     sent: 'Enviada',
     partial: 'Parcial',
     paid: 'Pagada',
@@ -109,7 +111,7 @@ const es = {
     paid: 'Pagadas',
     recentInvoices: 'Facturas Recientes',
     seeAll: 'Ver todo',
-    createNewInvoice: 'Crear Nueva Factura',
+    createNewInvoice: 'Crear Nueva Factura'
   },
 
   invoices: {
@@ -142,7 +144,31 @@ const es = {
     total: 'Total',
     notes: 'Notas',
     deleteTitle: 'Eliminar Factura',
-    deleteConfirm: '¿Está seguro que desea eliminar esta factura? Esta acción no se puede deshacer.'
+    deleteConfirm: '¿Está seguro que desea eliminar esta factura? Esta acción no se puede deshacer.',
+    all: 'Todas',
+    status: 'Estado',
+    local: 'Local',
+    remote: 'Remoto',
+    pending: 'Pendiente',
+    synced: 'Sincronizado',
+    error: 'Error',
+    success: 'Éxito',
+    loading: 'Cargando...',
+    validation: 'Validación',
+    online: 'En línea',
+    offline: 'Sin conexión',
+    remove: 'Eliminar',
+    discard: 'Descartar',
+    savedOffline: 'Guardado en local, se sincronizará una vez tengas conexión a internet',
+    deleted: 'Eliminado exitosamente',
+    noDrafts: 'No hay borradores pendientes',
+    syncError: 'Error de Sincronización',
+    syncErrors: 'Errores de Sincronización',
+    editInvoice: 'Editar Factura',
+    itemError: 'Artículo {index}',
+    noErrors: 'No hay facturas con errores',
+    convertToQuote: 'Convertir a Cotización',
+    convertToQuoteConfirm: 'Esto convertirá la factura en una cotización y eliminará la factura original. ¿Continuar?'
   },
 
   clients: {
@@ -238,7 +264,8 @@ const es = {
     none: 'Ninguno',
     salePrice: 'Precio de Venta',
     listPrices: 'Precios de Lista',
-    noListPrices: 'Sin precios de lista configurados'
+    noListPrices: 'Sin precios de lista configurados',
+    globalPrice: 'Precio Global'
   },
 
   settings: {
@@ -323,7 +350,13 @@ const es = {
     discardTitle: '¿Descartar Factura?',
     discardMessage: 'Los cambios no guardados se perderán.',
     keepEditing: 'Seguir Editando',
-    saveFailed: 'Error al guardar la factura. Intente de nuevo.'
+    save: 'Guardar',
+    saveFailed: 'Error al guardar la factura. Intente de nuevo.',
+    clearDiscount: 'Quitar descuento',
+    customDiscount: 'Otro',
+    documentType: 'Tipo de Documento',
+    invoiceType: 'Factura',
+    quoteType: 'Cotización'
   },
 
   time: {

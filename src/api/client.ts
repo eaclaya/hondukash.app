@@ -1,5 +1,6 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios'
 import * as SecureStore from 'expo-secure-store'
+import { useLocaleStore } from '@/i18n'
 
 const TENANT_DOMAIN_KEY = 'tenant_domain'
 const AUTH_TOKEN_KEY = 'auth_token'
@@ -28,6 +29,8 @@ apiClient.interceptors.request.use(
     if (token) {
       config.headers.Authorization = `Bearer ${token}`
     }
+
+    config.headers['X-Locale'] = useLocaleStore.getState().locale
 
     if (__DEV__) {
       console.log(`[API] ${config.method?.toUpperCase()} ${config.baseURL}${config.url}`)

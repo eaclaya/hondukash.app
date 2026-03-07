@@ -136,14 +136,23 @@ export async function pushChanges(
 
 /**
  * Wrap a push call with detailed error logging for 422s.
+ * For validation errors (422) that return a structured body with ok/errors,
+ * return the response instead of throwing so partial successes are preserved.
  */
 async function safePush<T>(fn: () => Promise<T>, entity: string): Promise<T> {
   try {
     return await fn()
   } catch (error: any) {
+    const status = error.response?.status
+    const data = error.response?.data
     if (__DEV__) {
-      console.error(`[sync:push] ${entity} FAILED:`, error.response?.status)
-      console.error(`[sync:push] ${entity} response:`, JSON.stringify(error.response?.data, null, 2))
+      console.error(`[sync:push] ${entity} FAILED:`, status)
+      console.error(`[sync:push] ${entity} response:`, JSON.stringify(data, null, 2))
+    }
+    // If the server returned a structured validation error with id_mappings/errors,
+    // return it instead of throwing so we can apply partial mappings + store errors.
+    if (status === 422 && data && typeof data === 'object' && 'id_mappings' in data) {
+      return data as T
     }
     throw error
   }
@@ -352,10 +361,30 @@ export async function applyPushMappings(results: PushResults): Promise<void> {
             inv.serverId = serverId
             if (extra.invoice_number) inv.invoiceNumber = extra.invoice_number
             inv.isLocal = false
+            inv.syncErrorJson = null
           })
         )
       } catch (e) {
         if (__DEV__) console.warn('[sync:push] Could not find invoice for mapping', localId, e)
+      }
+    }
+  }
+
+  // Invoice sync errors — store per-invoice validation errors
+  if (results.invoices?.errors && results.invoices.errors.length > 0) {
+    if (__DEV__) console.log('[sync:push] Storing invoice sync errors:', results.invoices.errors.length, 'entries')
+    const collection = database.get('invoices')
+    for (const errorEntry of results.invoices.errors) {
+      try {
+        const invoice = await collection.find(errorEntry.local_id)
+        updates.push(
+          invoice.prepareUpdate((inv: any) => {
+            inv.syncErrorJson = JSON.stringify(errorEntry.errors)
+            inv.isLocal = true
+          })
+        )
+      } catch (e) {
+        if (__DEV__) console.warn('[sync:push] Could not find invoice for error', errorEntry.local_id, e)
       }
     }
   }

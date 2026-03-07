@@ -4,11 +4,13 @@ import { StyleSheet } from 'react-native'
 import { HomeIcon, InvoicesIcon, ClientsIcon, ProductsIcon, SettingsIcon } from '@/components/TabIcons'
 import { useTranslation } from '@/i18n'
 import { useTheme } from '@/theme'
+import { useConfig } from '@/hooks/useConfig'
 import type { Colors } from '@/theme'
 
 export default function TabLayout() {
   const { t } = useTranslation()
   const { colors } = useTheme()
+  useConfig()
   const styles = useMemo(() => createStyles(colors), [colors])
 
   return (

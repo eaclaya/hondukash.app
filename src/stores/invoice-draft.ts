@@ -22,9 +22,17 @@ interface DraftItem {
   total: number
 }
 
+export type DocumentType = 'invoice' | 'quote'
+
 interface InvoiceDraftState {
   // Wizard step (0-3)
   step: number
+
+  // Edit mode
+  editingInvoiceId: string | null
+
+  // Document type (invoice or quote)
+  documentType: DocumentType
 
   // Step 1: Client
   clientId: string | null
@@ -55,6 +63,7 @@ interface InvoiceDraftState {
   addItem: (item: DraftItem) => void
   updateItem: (index: number, item: Partial<DraftItem>) => void
   removeItem: (index: number) => void
+  setDocumentType: (type: DocumentType) => void
   setPaymentType: (type: 'cash' | 'credit') => void
   setDueDate: (date: string | null) => void
   setNotes: (notes: string | null) => void
@@ -77,6 +86,8 @@ function computeTotals(items: DraftItem[]) {
 
 export const useInvoiceDraftStore = create<InvoiceDraftState>((set, get) => ({
   step: 0,
+  editingInvoiceId: null,
+  documentType: 'invoice',
   clientId: null,
   clientName: null,
   clientPriceListId: null,
@@ -119,6 +130,7 @@ export const useInvoiceDraftStore = create<InvoiceDraftState>((set, get) => ({
     set({ items, ...computeTotals(items) })
   },
 
+  setDocumentType: (documentType) => set({ documentType }),
   setPaymentType: (paymentType) => set({ paymentType }),
   setDueDate: (dueDate) => set({ dueDate }),
   setNotes: (notes) => set({ notes }),
@@ -131,6 +143,8 @@ export const useInvoiceDraftStore = create<InvoiceDraftState>((set, get) => ({
 
   reset: () => set({
     step: 0,
+    editingInvoiceId: null,
+    documentType: 'invoice',
     clientId: null,
     clientName: null,
     clientPriceListId: null,

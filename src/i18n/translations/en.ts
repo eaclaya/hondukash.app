@@ -23,6 +23,8 @@ const en: Translations = {
 
   status: {
     draft: 'Draft',
+    local: 'Local',
+    remote: 'Remote',
     sent: 'Sent',
     partial: 'Partial',
     paid: 'Paid',
@@ -144,7 +146,31 @@ const en: Translations = {
     total: 'Total',
     notes: 'Notes',
     deleteTitle: 'Delete Invoice',
-    deleteConfirm: 'Are you sure you want to delete this invoice? This cannot be undone.'
+    deleteConfirm: 'Are you sure you want to delete this invoice? This cannot be undone.',
+    all: 'All',
+    status: 'Status',
+    local: 'Local',
+    remote: 'Remote',
+    pending: 'Pending',
+    synced: 'Synced',
+    error: 'Error',
+    success: 'Success',
+    loading: 'Loading...',
+    validation: 'Validation',
+    online: 'Online',
+    offline: 'Offline',
+    remove: 'Remove',
+    discard: 'Discard',
+    savedOffline: 'Saved locally, will sync once you have internet connection',
+    deleted: 'Deleted successfully',
+    noDrafts: 'No pending drafts',
+    syncError: 'Sync Error',
+    syncErrors: 'Sync Errors',
+    editInvoice: 'Edit Invoice',
+    itemError: 'Item {index}',
+    noErrors: 'No invoices with errors',
+    convertToQuote: 'Convert to Quote',
+    convertToQuoteConfirm: 'This will convert the invoice to a quote and delete the original invoice. Continue?'
   },
 
   clients: {
@@ -240,7 +266,8 @@ const en: Translations = {
     none: 'None',
     salePrice: 'Sale Price',
     listPrices: 'List Prices',
-    noListPrices: 'No list prices configured'
+    noListPrices: 'No list prices configured',
+    globalPrice: 'Global Price'
   },
 
   settings: {
@@ -325,7 +352,13 @@ const en: Translations = {
     discardTitle: 'Discard Invoice?',
     discardMessage: 'Any unsaved changes will be lost.',
     keepEditing: 'Keep Editing',
-    saveFailed: 'Failed to save invoice. Please try again.'
+    saveFailed: 'Failed to save invoice. Please try again.',
+    add: 'Add',
+    clearDiscount: 'Clear discount',
+    customDiscount: 'Custom',
+    documentType: 'Document Type',
+    invoiceType: 'Invoice',
+    quoteType: 'Quote'
   },
 
   time: {

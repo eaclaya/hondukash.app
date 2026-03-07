@@ -14,9 +14,12 @@ import { database } from '@/db'
 import { formatCurrency, formatDate } from '@/shared/utils'
 import { useTranslation } from '@/i18n'
 import { useTheme, type Colors } from '@/theme'
+import { useInvoiceDraftStore } from '@/stores/invoice-draft'
 import type Invoice from '@/db/models/Invoice'
 import type InvoiceItem from '@/db/models/InvoiceItem'
 import type Product from '@/db/models/Product'
+import type Quote from '@/db/models/Quote'
+import type QuoteItem from '@/db/models/QuoteItem'
 
 const PLACEHOLDER_IMAGE = require('@/../assets/img/placeholder.png')
 
@@ -106,6 +109,129 @@ export default function InvoiceDetailScreen() {
     }
   }, [id])
 
+  const handleEdit = async () => {
+    if (!invoice) return
+    const draftStore = useInvoiceDraftStore.getState()
+    draftStore.reset()
+
+    // Load client name
+    let clientName = ''
+    let clientPriceListId: string | null = null
+    let clientSalesmanId: string | null = null
+    try {
+      const client = await database.get('clients').find(invoice.clientId)
+      clientName = (client as any).name
+      clientPriceListId = (client as any).priceListId ?? null
+      clientSalesmanId = (client as any).salesmanId ?? null
+    } catch {
+      clientName = t('invoices.unknownClient')
+    }
+
+    draftStore.setClient(invoice.clientId, clientName, clientPriceListId, clientSalesmanId)
+
+    // Load items into draft
+    for (const item of items) {
+      draftStore.addItem({
+        productId: item.productId,
+        productName: item.productName || '',
+        productThumbUrl: item.productThumbUrl || null,
+        sku: item.sku,
+        description: item.description,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        baseUnitPrice: item.baseUnitPrice,
+        costPrice: item.costPrice,
+        discountAmount: item.discountAmount,
+        taxAmount: item.taxAmount,
+        taxRate: item.taxRateValue,
+        taxRateId: item.taxRateId,
+        taxRateValue: item.taxRateValue,
+        taxRateType: item.taxRateType as 'percentage' | 'fixed',
+        manualDiscountType: item.manualDiscountType as 'percentage' | 'fixed' | null,
+        manualDiscountValue: item.manualDiscountValue,
+        total: item.total,
+      })
+    }
+
+    draftStore.setPaymentType(invoice.paymentType as 'cash' | 'credit')
+    draftStore.setDueDate(invoice.dueDate)
+    draftStore.setNotes(invoice.notes)
+    draftStore.setSalesmanId(invoice.salesmanId)
+
+    // Set editing mode
+    useInvoiceDraftStore.setState({ editingInvoiceId: invoice.id })
+
+    // Skip to review step since data is already loaded
+    draftStore.setStep(2)
+    router.push('/(tabs)/invoices/create')
+  }
+
+  const handleConvertToQuote = () => {
+    if (!invoice) return
+    Alert.alert(
+      t('invoices.convertToQuote'),
+      t('invoices.convertToQuoteConfirm'),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('invoices.convertToQuote'),
+          onPress: async () => {
+            try {
+              await database.write(async () => {
+                const now = new Date()
+                const quoteNumber = `Cotización-${now.getFullYear()}-${String(now.getDate()).padStart(2, '0')}${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`
+
+                // Create the quote
+                const quote = await database.get<Quote>('quotes').create((q: any) => {
+                  q.quoteNumber = quoteNumber
+                  q.clientId = invoice.clientId
+                  q.storeId = invoice.storeId
+                  q.status = 'draft'
+                  q.issueDate = invoice.issueDate
+                  q.expiryDate = invoice.dueDate
+                  q.subtotal = invoice.subtotal
+                  q.taxAmount = invoice.taxAmount
+                  q.total = invoice.total
+                  q.notes = invoice.notes
+                  q.tagsJson = invoice.tagsJson
+                  q.metaJson = invoice.metaJson
+                  q.isLocal = true
+                })
+
+                // Create quote items from invoice items
+                const invoiceItems = await invoice.items.fetch()
+                for (const item of invoiceItems as InvoiceItem[]) {
+                  await database.get<QuoteItem>('quote_items').create((qi: any) => {
+                    qi.quoteId = quote.id
+                    qi.productId = item.productId
+                    qi.sku = item.sku
+                    qi.description = item.description
+                    qi.quantity = item.quantity
+                    qi.unitPrice = item.unitPrice
+                    qi.discountAmount = item.discountAmount
+                    qi.taxAmount = item.taxAmount
+                    qi.total = item.total
+                    qi.appliedRulesJson = item.appliedRulesJson
+                  })
+                }
+
+                // Delete the original invoice and its items
+                const allRecords = [...invoiceItems, invoice]
+                await database.batch(
+                  ...allRecords.map((r: any) => r.prepareMarkAsDeleted()),
+                )
+              })
+              // Navigate to the new quote
+              router.replace('/(tabs)/invoices')
+            } catch (error) {
+              console.error('Failed to convert invoice to quote:', error)
+            }
+          },
+        },
+      ],
+    )
+  }
+
   const handleDelete = () => {
     if (!invoice) return
     Alert.alert(
@@ -154,7 +280,7 @@ export default function InvoiceDetailScreen() {
   }
 
   const status = STATUS_CONFIG[invoice.status as keyof typeof STATUS_CONFIG] || STATUS_CONFIG.draft
-  const displayNumber = invoice.invoiceNumber || t('invoices.draft')
+  const displayNumber = invoice.invoiceNumber || t('status.draft')
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -169,12 +295,35 @@ export default function InvoiceDetailScreen() {
               {status.label}
             </Text>
           </View>
-          {invoice.isLocal && (
+          {invoice.isLocal && !invoice.syncErrorJson && (
             <View style={styles.unsyncedBadge}>
               <Text style={styles.unsyncedBadgeText}>{t('status.notSynced')}</Text>
             </View>
           )}
+          {invoice.syncErrorJson && (
+            <View style={[styles.unsyncedBadge, { backgroundColor: colors.dangerBg }]}>
+              <Text style={[styles.unsyncedBadgeText, { color: colors.danger }]}>
+                {t('invoices.syncError')}
+              </Text>
+            </View>
+          )}
         </View>
+        {invoice.syncErrorJson && (() => {
+          let errors: Record<string, any> = {}
+          try { errors = JSON.parse(invoice.syncErrorJson) } catch {}
+          return (
+            <View style={styles.syncErrorContainer}>
+              <Text style={[styles.syncErrorText, { fontFamily: 'DMSans_600SemiBold', fontWeight: '600', marginBottom: 4 }]}>
+                {t('invoices.syncErrors')}
+              </Text>
+              {Object.entries(errors).map(([key, value]) => (
+                <Text key={key} style={styles.syncErrorText}>
+                  {key}: {typeof value === 'object' ? JSON.stringify(value) : String(value)}
+                </Text>
+              ))}
+            </View>
+          )
+        })()}
       </View>
 
       {/* Client & Dates */}
@@ -301,9 +450,17 @@ export default function InvoiceDetailScreen() {
       )}
 
       {invoice.isLocal && (
-        <TouchableOpacity style={styles.deleteButton} onPress={handleDelete}>
-          <Text style={styles.deleteButtonText}>{t('common.delete')}</Text>
-        </TouchableOpacity>
+        <View style={{ gap: 12 }}>
+          <TouchableOpacity style={styles.editButton} onPress={handleEdit}>
+            <Text style={styles.editButtonText}>{t('invoices.editInvoice')}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.convertButton} onPress={handleConvertToQuote}>
+            <Text style={styles.convertButtonText}>{t('invoices.convertToQuote')}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.deleteButton} onPress={handleDelete}>
+            <Text style={styles.deleteButtonText}>{t('common.delete')}</Text>
+          </TouchableOpacity>
+        </View>
       )}
     </ScrollView>
   )
@@ -503,12 +660,37 @@ const createStyles = (c: Colors) => StyleSheet.create({
     fontStyle: 'italic',
     paddingVertical: 4,
   },
+  editButton: {
+    backgroundColor: c.primary,
+    borderRadius: 18,
+    padding: 18,
+    alignItems: 'center' as const,
+  },
+  editButtonText: {
+    color: c.primaryText,
+    fontSize: 16,
+    fontFamily: 'DMSans_600SemiBold',
+    fontWeight: '600' as const,
+  },
+  convertButton: {
+    backgroundColor: c.card,
+    borderRadius: 18,
+    padding: 18,
+    alignItems: 'center' as const,
+    borderWidth: 1,
+    borderColor: c.border,
+  },
+  convertButtonText: {
+    color: c.text,
+    fontSize: 16,
+    fontFamily: 'DMSans_600SemiBold',
+    fontWeight: '600' as const,
+  },
   deleteButton: {
     backgroundColor: c.danger,
     borderRadius: 18,
     padding: 18,
     alignItems: 'center' as const,
-    marginTop: 8,
   },
   deleteButtonText: {
     color: '#fff',

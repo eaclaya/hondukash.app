@@ -106,6 +106,11 @@ export interface PaginatedResponse<T = any> {
 export interface PushEntityResult {
   ok: boolean
   id_mappings: Record<string, string | { server_id: string; [key: string]: any }>
+  errors?: Array<{
+    local_id: string
+    index: number
+    errors: Record<string, any>
+  }>
 }
 
 export interface PushResponse {

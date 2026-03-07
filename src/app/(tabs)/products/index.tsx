@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, Image } from 'react-native';
+import Svg, { Path, Rect } from 'react-native-svg';
 import { Stack, useRouter } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { database } from '@/db';
@@ -28,6 +29,7 @@ export default function ProductsScreen() {
   const [categories, setCategories] = useState<any[]>([]);
   const [taxRateMap, setTaxRateMap] = useState<Record<string, TaxRate>>({});
   const [stockMap, setStockMap] = useState<Record<string, number>>({});
+  const [storePriceMap, setStorePriceMap] = useState<Record<string, number | null>>({});
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -77,11 +79,16 @@ export default function ProductsScreen() {
       : database.get<ProductStore>('product_stores').query();
 
     const stockSub = stockQuery.observe().subscribe((records) => {
-      const map: Record<string, number> = {};
+      const qtyMap: Record<string, number> = {};
+      const priceMap: Record<string, number | null> = {};
       for (const ps of records) {
-        map[ps.productId] = (map[ps.productId] || 0) + ps.quantity;
+        qtyMap[ps.productId] = (qtyMap[ps.productId] || 0) + ps.quantity;
+        if (storeId && ps.storeId === storeId) {
+          priceMap[ps.productId] = ps.price;
+        }
       }
-      setStockMap(map);
+      setStockMap(qtyMap);
+      setStorePriceMap(priceMap);
     });
 
     return () => {
@@ -112,11 +119,20 @@ export default function ProductsScreen() {
     return cat ? cat.name : null;
   };
 
+  const getEffectivePrice = (item: Product): { price: number; isStore: boolean } => {
+    const sp = storePriceMap[item.id];
+    if (sp !== undefined && sp !== null && sp > 0) {
+      return { price: sp, isStore: true };
+    }
+    return { price: item.basePrice, isStore: false };
+  };
+
   const getSalePrice = (item: Product): number => {
+    const { price } = getEffectivePrice(item);
     const tr = item.taxRateId ? taxRateMap[item.taxRateId] : null;
-    if (!tr) return item.basePrice;
-    const tax = calculateTaxAmount(1, item.basePrice, 0, tr.taxRate, (tr.calculationType as 'percentage' | 'fixed') || 'percentage');
-    return Math.round((item.basePrice + tax) * 100) / 100;
+    if (!tr) return price;
+    const tax = calculateTaxAmount(1, price, 0, tr.taxRate, (tr.calculationType as 'percentage' | 'fixed') || 'percentage');
+    return Math.round((price + tax) * 100) / 100;
   };
 
   const getStockQty = (productId: string): number => stockMap[productId] ?? 0;
@@ -159,7 +175,12 @@ export default function ProductsScreen() {
           </View>
           {item.sku && <Text style={styles.sku}>SKU: {item.sku}</Text>}
           <View style={styles.listFooter}>
-            <Text style={styles.price}>{formatCurrency(getSalePrice(item))}</Text>
+            <View style={styles.priceRow}>
+              <Text style={styles.price}>{formatCurrency(getSalePrice(item))}</Text>
+              <Text style={styles.priceSource}>
+                {getEffectivePrice(item).isStore ? t('products.storePrice') : t('products.basePrice')}
+              </Text>
+            </View>
             {renderStockBadge(item)}
           </View>
         </View>
@@ -168,7 +189,8 @@ export default function ProductsScreen() {
   );
 
   const renderGridItem = ({ item }: { item: Product }) => {
-    const source = item.thumbUrl ? { uri: item.thumbUrl } : PLACEHOLDER_IMAGE;
+    const hasImage = !!item.thumbUrl;
+    const source = hasImage ? { uri: item.thumbUrl } : PLACEHOLDER_IMAGE;
     return (
       <TouchableOpacity
         style={styles.gridCard}
@@ -177,11 +199,16 @@ export default function ProductsScreen() {
         accessibilityRole="button"
         accessibilityLabel={`${t('products.product')} ${item.name}`}
       >
-        <Image source={source} style={styles.gridImage} resizeMode="cover" />
+        <Image source={source} style={hasImage ? styles.gridImage : styles.gridImagePlaceholder} resizeMode={hasImage ? 'cover' : 'contain'} />
         <View style={styles.gridContent}>
           <Text style={styles.gridName} numberOfLines={2}>{item.name}</Text>
           {item.sku && <Text style={styles.sku} numberOfLines={1}>SKU: {item.sku}</Text>}
-          <Text style={styles.price}>{formatCurrency(getSalePrice(item))}</Text>
+          <View style={styles.priceRow}>
+            <Text style={styles.price}>{formatCurrency(getSalePrice(item))}</Text>
+            <Text style={styles.priceSource}>
+              {getEffectivePrice(item).isStore ? t('products.storePrice') : t('products.basePrice')}
+            </Text>
+          </View>
           {renderStockBadge(item)}
         </View>
       </TouchableOpacity>
@@ -225,7 +252,18 @@ export default function ProductsScreen() {
             accessibilityRole="button"
             accessibilityLabel={viewMode === 'list' ? t('products.cardView') : t('products.listView')}
           >
-            <Text style={styles.viewToggleText}>{viewMode === 'list' ? '▦' : '☰'}</Text>
+            {viewMode === 'list' ? (
+              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+                <Rect x={3} y={3} width={8} height={8} rx={2} stroke={colors.text} strokeWidth={1.5} />
+                <Rect x={13} y={3} width={8} height={8} rx={2} stroke={colors.text} strokeWidth={1.5} />
+                <Rect x={3} y={13} width={8} height={8} rx={2} stroke={colors.text} strokeWidth={1.5} />
+                <Rect x={13} y={13} width={8} height={8} rx={2} stroke={colors.text} strokeWidth={1.5} />
+              </Svg>
+            ) : (
+              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+                <Path d="M4 6h16M4 12h16M4 18h16" stroke={colors.text} strokeWidth={1.5} strokeLinecap="round" />
+              </Svg>
+            )}
           </TouchableOpacity>
         </View>
       </View>
@@ -336,12 +374,6 @@ const createStyles = (c: Colors, _viewMode?: ViewMode) =>
       borderWidth: 1,
       borderColor: c.border,
     },
-    viewToggleText: {
-      fontSize: 20,
-      fontFamily: 'DMSans_400Regular',
-      fontWeight: '400',
-      color: c.text,
-    },
     // ── FlatList container ────────────────────────────
     flatListContent: {
       padding: 28,
@@ -393,6 +425,11 @@ const createStyles = (c: Colors, _viewMode?: ViewMode) =>
       aspectRatio: 1,
       backgroundColor: c.bgSecondary,
     },
+    gridImagePlaceholder: {
+      width: '100%',
+      height: 100,
+      backgroundColor: c.bgSecondary,
+    },
     gridContent: {
       padding: 10,
       marginTop: 0,
@@ -434,12 +471,23 @@ const createStyles = (c: Colors, _viewMode?: ViewMode) =>
       color: c.textSecondary,
       marginBottom: 2,
     },
+    priceRow: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      gap: 4,
+    },
     price: {
       fontSize: 16,
       fontFamily: 'DMSans_700Bold',
       fontWeight: '700',
       color: c.primary,
       letterSpacing: -0.88,
+    },
+    priceSource: {
+      fontSize: 10,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
+      color: c.textMuted,
     },
     stockQty: {
       fontSize: 12,

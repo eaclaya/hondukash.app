@@ -118,6 +118,11 @@ async function markLocalRecordsSynced(): Promise<void> {
     }
 
     for (const record of staleRecords) {
+      // Skip invoices that have sync errors — they need user attention
+      if (table === 'invoices' && (record as any).syncErrorJson) {
+        if (__DEV__) console.log(`[sync] Skipping invoice ${record.id} — has sync errors`)
+        continue
+      }
       updates.push(
         record.prepareUpdate((r: any) => {
           r.isLocal = false
