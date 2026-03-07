@@ -11,6 +11,7 @@ import {
 } from 'react-native'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { database } from '@/db'
+import { showToast } from '@/components/Toast'
 import { formatCurrency, formatDate } from '@/shared/utils'
 import { useTranslation } from '@/i18n'
 import { useTheme, type Colors } from '@/theme'
@@ -125,6 +126,7 @@ export default function QuoteDetailScreen() {
                   ...allRecords.map((r: any) => r.prepareMarkAsDeleted()),
                 )
               })
+              showToast(t('common.deleted'), 'success')
               router.back()
             } catch (error) {
               console.error('Failed to delete quote:', error)

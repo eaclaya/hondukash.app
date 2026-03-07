@@ -14,6 +14,7 @@ import { database } from '@/db'
 import { formatCurrency, formatDate } from '@/shared/utils'
 import { useTranslation } from '@/i18n'
 import { useTheme, type Colors } from '@/theme'
+import { showToast } from '@/components/Toast'
 import { useInvoiceDraftStore } from '@/stores/invoice-draft'
 import type Invoice from '@/db/models/Invoice'
 import type InvoiceItem from '@/db/models/InvoiceItem'
@@ -223,7 +224,7 @@ export default function InvoiceDetailScreen() {
                   ...allRecords.map((r: any) => r.prepareMarkAsDeleted()),
                 )
               })
-              // Navigate to the new quote
+              showToast(t('common.success'), 'success')
               router.replace('/(tabs)/invoices')
             } catch (error) {
               console.error('Failed to convert invoice to quote:', error)
@@ -253,6 +254,7 @@ export default function InvoiceDetailScreen() {
                   ...allRecords.map((r: any) => r.prepareMarkAsDeleted()),
                 )
               })
+              showToast(t('common.deleted'), 'success')
               router.back()
             } catch (error) {
               console.error('Failed to delete invoice:', error)

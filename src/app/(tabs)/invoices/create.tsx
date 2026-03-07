@@ -1101,10 +1101,9 @@ export default function CreateInvoiceScreen() {
       });
 
       draft.reset();
+      showToast(t('common.success'), 'success');
       if (isConnected) {
         runSync().catch(() => {});
-      } else {
-        showToast(t('common.savedOffline'), 'info');
       }
       router.replace('/(tabs)/invoices');
     } catch (error) {

@@ -156,11 +156,9 @@ export default function EditClientScreen() {
         })
       })
 
+      showToast(t('common.success'), 'success')
       if (isConnected) {
-        // Fire-and-forget: sync immediately so changes get pushed to server
         runSync().catch(() => {})
-      } else {
-        showToast(t('common.savedOffline'), 'info')
       }
       router.back()
     } catch (error) {

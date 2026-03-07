@@ -8,7 +8,7 @@ const es = {
     back: 'Atrás',
     next: 'Siguiente',
     error: 'Error',
-    success: 'Éxito',
+    success: 'Guardado',
     loading: 'Cargando...',
     validation: 'Validación',
     online: 'En línea',
@@ -16,7 +16,7 @@ const es = {
     remove: 'Eliminar',
     discard: 'Descartar',
     savedOffline: 'Guardado en local, se sincronizará una vez tengas conexión a internet',
-    deleted: 'Eliminado exitosamente'
+    deleted: 'Eliminado'
   },
 
   status: {
@@ -152,7 +152,7 @@ const es = {
     pending: 'Pendiente',
     synced: 'Sincronizado',
     error: 'Error',
-    success: 'Éxito',
+    success: 'Guardado',
     loading: 'Cargando...',
     validation: 'Validación',
     online: 'En línea',
@@ -160,7 +160,7 @@ const es = {
     remove: 'Eliminar',
     discard: 'Descartar',
     savedOffline: 'Guardado en local, se sincronizará una vez tengas conexión a internet',
-    deleted: 'Eliminado exitosamente',
+    deleted: 'Eliminado',
     noDrafts: 'No hay borradores pendientes',
     syncError: 'Error de Sincronización',
     syncErrors: 'Errores de Sincronización',
