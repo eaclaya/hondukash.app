@@ -11,6 +11,7 @@ import { useTranslation } from '@/i18n';
 import { useTheme, type Colors } from '@/theme';
 import { useAuthStore } from '@/stores/auth';
 import { useSync } from '@/hooks/useSync';
+import SyncIndicator from '@/components/SyncIndicator';
 import type Product from '@/db/models/Product';
 import type ProductStore from '@/db/models/ProductStore';
 import type TaxRate from '@/db/models/TaxRate';
@@ -58,7 +59,7 @@ export default function ProductsScreen() {
     const productSub = database
       .get<Product>('products')
       .query(Q.where('is_active', true))
-      .observe()
+      .observeWithColumns(['name', 'price', 'is_active', 'server_id', 'sku', 'barcode', 'thumb_url'])
       .subscribe((records) => {
         setProducts(records);
         setIsLoading(false);
@@ -83,7 +84,7 @@ export default function ProductsScreen() {
       ? database.get<ProductStore>('product_stores').query(Q.where('store_id', storeId))
       : database.get<ProductStore>('product_stores').query();
 
-    const stockSub = stockQuery.observe().subscribe((records) => {
+    const stockSub = stockQuery.observeWithColumns(['quantity', 'price']).subscribe((records) => {
       const qtyMap: Record<string, number> = {};
       const priceMap: Record<string, number | null> = {};
       for (const ps of records) {
@@ -235,7 +236,7 @@ export default function ProductsScreen() {
 
   return (
     <View style={styles.container}>
-      <Stack.Screen options={{ title: t('products.title') }} />
+      <Stack.Screen options={{ title: t('products.title'), headerRight: () => <SyncIndicator /> }} />
 
       {/* Search Bar + View Toggle */}
       <View style={styles.searchContainer}>
@@ -330,6 +331,7 @@ export default function ProductsScreen() {
           contentContainerStyle={styles.flatListContent}
           ListEmptyComponent={renderEmpty}
           showsVerticalScrollIndicator={false}
+          overScrollMode="never"
           refreshControl={
             <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor={colors.text} colors={[colors.text]} />
           }

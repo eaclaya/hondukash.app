@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { Tabs } from 'expo-router'
 import { StyleSheet } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { HomeIcon, InvoicesIcon, ClientsIcon, ProductsIcon, SettingsIcon } from '@/components/TabIcons'
 import { useTranslation } from '@/i18n'
 import { useTheme } from '@/theme'
@@ -10,6 +11,7 @@ import type { Colors } from '@/theme'
 export default function TabLayout() {
   const { t } = useTranslation()
   const { colors } = useTheme()
+  const insets = useSafeAreaInsets()
   useConfig()
   const styles = useMemo(() => createStyles(colors), [colors])
 
@@ -19,7 +21,7 @@ export default function TabLayout() {
         tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.placeholder,
         tabBarLabelStyle: styles.tabLabel,
-        tabBarStyle: styles.tabBar,
+        tabBarStyle: [styles.tabBar, { paddingBottom: Math.max(insets.bottom, 4) }],
         headerStyle: styles.header,
         headerTitleStyle: styles.headerTitle,
         headerTintColor: colors.text,
@@ -76,7 +78,6 @@ const createStyles = (c: Colors) =>
       borderTopWidth: 1,
       borderTopColor: c.border,
       paddingTop: 4,
-      height: 80,
     },
     tabLabel: {
       fontSize: 10,

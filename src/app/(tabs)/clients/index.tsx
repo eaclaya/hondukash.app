@@ -5,6 +5,7 @@ import { database } from '@/db';
 import { useTranslation } from '@/i18n';
 import { useTheme, type Colors } from '@/theme';
 import { useSync } from '@/hooks/useSync';
+import SyncIndicator from '@/components/SyncIndicator';
 import type Client from '@/db/models/Client';
 
 export default function ClientsScreen() {
@@ -24,7 +25,7 @@ export default function ClientsScreen() {
     const sub = database
       .get<Client>('clients')
       .query()
-      .observe()
+      .observeWithColumns(['name', 'type', 'phone', 'email', 'is_local', 'server_id'])
       .subscribe((records) => {
         setClients(records);
         setIsLoading(false);
@@ -120,7 +121,7 @@ export default function ClientsScreen() {
 
   return (
     <View style={styles.container}>
-      <Stack.Screen options={{ title: t('clients.title') }} />
+      <Stack.Screen options={{ title: t('clients.title'), headerRight: () => <SyncIndicator /> }} />
 
       {/* Search Bar */}
       <View style={styles.searchContainer}>
@@ -151,6 +152,7 @@ export default function ClientsScreen() {
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={renderEmpty}
           showsVerticalScrollIndicator={false}
+          overScrollMode="never"
           refreshControl={
             <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor={colors.text} colors={[colors.text]} />
           }

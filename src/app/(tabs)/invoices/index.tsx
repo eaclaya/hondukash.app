@@ -18,6 +18,7 @@ import { useFeatureAccess } from '@/hooks/useFeatureAccess'
 import { useSync } from '@/hooks/useSync'
 import type Invoice from '@/db/models/Invoice'
 import type Quote from '@/db/models/Quote'
+import SyncIndicator from '@/components/SyncIndicator'
 
 type DocumentType = 'invoices' | 'quotes'
 
@@ -77,7 +78,7 @@ export default function InvoicesScreen() {
     const sub = database
       .get<Invoice>('invoices')
       .query()
-      .observe()
+      .observeWithColumns(['status', 'invoice_number', 'server_id', 'is_local', 'total', 'sync_error_json'])
       .subscribe(async (records) => {
         const sorted = [...records].sort((a, b) => {
           if (a.issueDate > b.issueDate) return -1
@@ -123,7 +124,7 @@ export default function InvoicesScreen() {
     const sub = database
       .get<Quote>('quotes')
       .query()
-      .observe()
+      .observeWithColumns(['status', 'quote_number', 'server_id', 'is_local', 'total'])
       .subscribe(async (records) => {
         const sorted = [...records].sort((a, b) => {
           if (a.issueDate > b.issueDate) return -1
@@ -258,7 +259,7 @@ export default function InvoicesScreen() {
 
   return (
     <View style={styles.container}>
-      <Stack.Screen options={{ title: t('invoices.title') }} />
+      <Stack.Screen options={{ title: t('invoices.title'), headerRight: () => <SyncIndicator /> }} />
 
       {/* Document Type Toggle — only show if both features enabled */}
       {canInvoice && canQuote && (
@@ -348,6 +349,7 @@ export default function InvoicesScreen() {
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={renderEmpty}
           showsVerticalScrollIndicator={false}
+          overScrollMode="never"
           refreshControl={
             <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor={colors.text} colors={[colors.text]} />
           }

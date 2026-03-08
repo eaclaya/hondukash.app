@@ -7,12 +7,15 @@ import {
   Alert,
   ActivityIndicator,
 } from 'react-native'
-import MapView, { Marker, type Region } from 'react-native-maps'
+import Mapbox, { MapView, Camera, MarkerView } from '@rnmapbox/maps'
 import * as Location from 'expo-location'
 import { useTranslation } from '@/i18n'
 import { useTheme } from '@/theme'
 import type { Colors } from '@/theme'
 import { showToast } from '@/components/Toast'
+
+// Mapbox public token — safe to embed in client apps
+Mapbox.setAccessToken(process.env.EXPO_PUBLIC_MAPBOX_TOKEN ?? '')
 
 interface LocationPickerProps {
   value: { lat: number; lng: number } | null
@@ -20,21 +23,16 @@ interface LocationPickerProps {
   readOnly?: boolean
 }
 
-const ZOOM_DELTA = 0.005
-const DEFAULT_REGION: Region = {
-  latitude: 14.5,
-  longitude: -87.2,
-  latitudeDelta: 2.5,
-  longitudeDelta: 2.5,
-}
+const DEFAULT_CENTER: [number, number] = [-87.2, 14.5] // [lng, lat] Honduras
+const DEFAULT_ZOOM = 6
+const PIN_ZOOM = 15
 
 export default function LocationPicker({ value, onChange, readOnly = false }: LocationPickerProps) {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const styles = useMemo(() => createStyles(colors), [colors])
-  const mapRef = useRef<MapView>(null)
+  const cameraRef = useRef<Camera>(null)
   const [isPinning, setIsPinning] = useState(false)
-  const [userRegion, setUserRegion] = useState<Region | null>(null)
 
   // When no saved coords, center map on the device's current location
   useEffect(() => {
@@ -46,16 +44,13 @@ export default function LocationPicker({ value, onChange, readOnly = false }: Lo
         if (status !== 'granted' || cancelled) return
         const pos = await Location.getCurrentPositionAsync({})
         if (cancelled) return
-        const region: Region = {
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-          latitudeDelta: ZOOM_DELTA,
-          longitudeDelta: ZOOM_DELTA,
-        }
-        setUserRegion(region)
-        mapRef.current?.animateToRegion(region, 400)
+        cameraRef.current?.setCamera({
+          centerCoordinate: [pos.coords.longitude, pos.coords.latitude],
+          zoomLevel: PIN_ZOOM,
+          animationDuration: 400,
+        })
       } catch {
-        // Silent — falls back to DEFAULT_REGION
+        // Silent — falls back to DEFAULT_CENTER
       }
     })()
     return () => { cancelled = true }
@@ -74,13 +69,11 @@ export default function LocationPicker({ value, onChange, readOnly = false }: Lo
       onChange?.(coords)
       showToast(t('clients.locationSaved'), 'success')
 
-      const region: Region = {
-        latitude: coords.lat,
-        longitude: coords.lng,
-        latitudeDelta: ZOOM_DELTA,
-        longitudeDelta: ZOOM_DELTA,
-      }
-      mapRef.current?.animateToRegion(region, 400)
+      cameraRef.current?.setCamera({
+        centerCoordinate: [coords.lng, coords.lat],
+        zoomLevel: PIN_ZOOM,
+        animationDuration: 400,
+      })
     } catch {
       Alert.alert(t('common.error'), t('clients.locationError'))
     } finally {
@@ -88,43 +81,59 @@ export default function LocationPicker({ value, onChange, readOnly = false }: Lo
     }
   }, [onChange, t])
 
-  const handleMarkerDragEnd = useCallback(
-    (e: { nativeEvent: { coordinate: { latitude: number; longitude: number } } }) => {
-      const { latitude, longitude } = e.nativeEvent.coordinate
-      onChange?.({ lat: latitude, lng: longitude })
+  const handleMapPress = useCallback(
+    (feature: GeoJSON.Feature) => {
+      if (readOnly || !onChange) return
+      if (feature.geometry.type !== 'Point') return
+      const [longitude, latitude] = feature.geometry.coordinates
+      onChange({ lat: latitude, lng: longitude })
     },
-    [onChange],
+    [readOnly, onChange],
   )
 
-  // Read-only with no coords — text fallback (empty map not useful here)
+  // Read-only with no coords — text fallback
   if (readOnly && !value) {
     return <Text style={styles.noLocationText}>{t('clients.noLocation')}</Text>
   }
 
   const mapHeight = readOnly ? 180 : 200
-  const initialRegion: Region = value
-    ? { latitude: value.lat, longitude: value.lng, latitudeDelta: ZOOM_DELTA, longitudeDelta: ZOOM_DELTA }
-    : userRegion ?? DEFAULT_REGION
+  const centerCoordinate: [number, number] = value
+    ? [value.lng, value.lat]
+    : DEFAULT_CENTER
+  const zoomLevel = value ? PIN_ZOOM : DEFAULT_ZOOM
   const buttonLabel = value ? t('clients.repinLocation') : t('clients.pinLocation')
 
   return (
     <View>
       <View style={[styles.mapContainer, { height: mapHeight }]}>
         <MapView
-          ref={mapRef}
           style={styles.map}
-          initialRegion={initialRegion}
+          styleURL="mapbox://styles/mapbox/streets-v12"
           scrollEnabled={!readOnly}
           zoomEnabled={!readOnly}
           rotateEnabled={!readOnly}
           pitchEnabled={!readOnly}
+          attributionEnabled={false}
+          logoEnabled={false}
+          scaleBarEnabled={false}
+          onPress={readOnly ? undefined : handleMapPress}
         >
+          <Camera
+            ref={cameraRef}
+            defaultSettings={{
+              centerCoordinate,
+              zoomLevel,
+            }}
+          />
           {value && (
-            <Marker
-              coordinate={{ latitude: value.lat, longitude: value.lng }}
-              draggable={!readOnly}
-              onDragEnd={readOnly ? undefined : handleMarkerDragEnd}
-            />
+            <MarkerView
+              coordinate={[value.lng, value.lat]}
+              allowOverlap
+            >
+              <View style={styles.marker}>
+                <View style={styles.markerDot} />
+              </View>
+            </MarkerView>
           )}
         </MapView>
       </View>
@@ -182,6 +191,22 @@ const createStyles = (c: Colors) =>
     },
     map: {
       flex: 1,
+    },
+    marker: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      backgroundColor: 'rgba(0, 0, 0, 0.15)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    markerDot: {
+      width: 12,
+      height: 12,
+      borderRadius: 6,
+      backgroundColor: c.primary,
+      borderWidth: 2,
+      borderColor: '#fff',
     },
     coordsText: {
       fontSize: 12,

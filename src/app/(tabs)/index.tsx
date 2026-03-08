@@ -10,6 +10,7 @@ import { formatCurrency } from '@/shared/utils'
 import { useTranslation } from '@/i18n'
 import { useTheme, type Colors } from '@/theme'
 import { useFeatureAccess } from '@/hooks/useFeatureAccess'
+import SyncIndicator from '@/components/SyncIndicator'
 import type Invoice from '@/db/models/Invoice'
 import type Product from '@/db/models/Product'
 
@@ -53,7 +54,7 @@ export default function HomeScreen() {
     const invSub = database
       .get<Invoice>('invoices')
       .query()
-      .observe()
+      .observeWithColumns(['status', 'invoice_number', 'total', 'is_local'])
       .subscribe(async (records) => {
         const sorted = [...records].sort((a, b) => {
           if (a.issueDate > b.issueDate) return -1
@@ -78,7 +79,7 @@ export default function HomeScreen() {
     const prodSub = database
       .get<Product>('products')
       .query()
-      .observe()
+      .observeWithColumns(['name', 'price', 'is_active'])
       .subscribe((records) => {
         setProductCount(records.filter((p) => p.isActive).length)
       })
@@ -122,6 +123,7 @@ export default function HomeScreen() {
     <ScrollView
       style={styles.container}
       contentContainerStyle={styles.content}
+      overScrollMode="never"
       refreshControl={
         <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor={colors.text} colors={[colors.text]} />
       }
@@ -132,16 +134,19 @@ export default function HomeScreen() {
           <Text style={styles.greetingLabel}>{getGreeting(t)}</Text>
           <Text style={styles.userName}>{firstName}</Text>
         </View>
-        <TouchableOpacity style={styles.avatar} onPress={handleSync} activeOpacity={0.7}>
-          <Text style={styles.avatarText}>
-            {user?.name
-              ?.split(' ')
-              .map((n: string) => n[0])
-              .join('')
-              .slice(0, 2)
-              .toUpperCase() ?? '?'}
-          </Text>
-        </TouchableOpacity>
+        <View style={styles.headerRight}>
+          <SyncIndicator />
+          <TouchableOpacity style={styles.avatar} onPress={handleSync} activeOpacity={0.7}>
+            <Text style={styles.avatarText}>
+              {user?.name
+                ?.split(' ')
+                .map((n: string) => n[0])
+                .join('')
+                .slice(0, 2)
+                .toUpperCase() ?? '?'}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Hero Revenue Card */}
@@ -265,6 +270,11 @@ const createStyles = (c: Colors) =>
       color: c.text,
       letterSpacing: -1.04,
       lineHeight: 30,
+    },
+    headerRight: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
     },
     avatar: {
       width: 42,
