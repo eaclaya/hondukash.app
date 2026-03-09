@@ -23,8 +23,8 @@ export default class Client extends Model {
   @field('is_local') isLocal!: boolean
   @field('salesman_id') salesmanId!: string | null
   @field('price_list_id') priceListId!: string | null
-  @field('created_at') createdAt!: number | null
-  @field('updated_at') updatedAt!: number | null
+  @field('server_created_at') serverCreatedAt!: number | null
+  @field('server_updated_at') serverUpdatedAt!: number | null
 
   @children('invoices') invoices!: any
   @children('quotes') quotes!: any

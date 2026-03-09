@@ -8,15 +8,15 @@ export default schemaMigrations({
         addColumns({
           table: 'clients',
           columns: [
-            { name: 'created_at', type: 'number', isOptional: true },
-            { name: 'updated_at', type: 'number', isOptional: true },
+            { name: 'server_created_at', type: 'number', isOptional: true },
+            { name: 'server_updated_at', type: 'number', isOptional: true },
           ],
         }),
         addColumns({
           table: 'products',
           columns: [
-            { name: 'created_at', type: 'number', isOptional: true },
-            { name: 'updated_at', type: 'number', isOptional: true },
+            { name: 'server_created_at', type: 'number', isOptional: true },
+            { name: 'server_updated_at', type: 'number', isOptional: true },
           ],
         }),
       ],

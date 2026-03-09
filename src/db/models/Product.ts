@@ -21,8 +21,8 @@ export default class Product extends Model {
   @field('tax_rate_id') taxRateId!: string | null
   @field('is_active') isActive!: boolean
   @text('images_json') imagesJson!: string | null
-  @field('created_at') createdAt!: number | null
-  @field('updated_at') updatedAt!: number | null
+  @field('server_created_at') serverCreatedAt!: number | null
+  @field('server_updated_at') serverUpdatedAt!: number | null
 
   get images(): Array<{ id: number; url: string; thumb: string }> {
     if (!this.imagesJson) return []

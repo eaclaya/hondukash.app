@@ -18,8 +18,8 @@ export default appSchema({
         { name: 'tax_rate_id', type: 'string', isOptional: true },
         { name: 'is_active', type: 'boolean' },
         { name: 'images_json', type: 'string', isOptional: true },
-        { name: 'created_at', type: 'number', isOptional: true },
-        { name: 'updated_at', type: 'number', isOptional: true },
+        { name: 'server_created_at', type: 'number', isOptional: true },
+        { name: 'server_updated_at', type: 'number', isOptional: true },
       ],
     }),
     tableSchema({
@@ -50,8 +50,8 @@ export default appSchema({
         { name: 'is_local', type: 'boolean' },
         { name: 'salesman_id', type: 'string', isOptional: true },
         { name: 'price_list_id', type: 'string', isOptional: true },
-        { name: 'created_at', type: 'number', isOptional: true },
-        { name: 'updated_at', type: 'number', isOptional: true },
+        { name: 'server_created_at', type: 'number', isOptional: true },
+        { name: 'server_updated_at', type: 'number', isOptional: true },
       ],
     }),
     tableSchema({

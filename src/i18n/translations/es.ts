@@ -50,7 +50,7 @@ const es = {
   auth: {
     mobileSales: 'Ventas Móvil',
     businessCode: 'Código de Empresa',
-    businessCodePlaceholder: 'ej. barberos',
+    businessCodePlaceholder: 'ej. acme',
     businessCodeRequired: 'Por favor ingrese su código de empresa.',
     businessCodeInvalid: 'El código solo puede contener letras, números y guiones.',
     businessCodeHint: 'Ingrese el código proporcionado por su administrador',

@@ -204,18 +204,18 @@ function sanitizeRecord(record: any, table: string): any {
     sanitized.salesman_id = sanitized.salesman_id ?? null;
   }
 
-  // Normalize created_at/updated_at to millisecond timestamps for clients/products
+  // Remap and normalize created_at/updated_at → server_created_at/server_updated_at
+  // WatermelonDB reserves created_at/updated_at as internal column names.
   if (table === 'clients' || table === 'products') {
-    for (const field of ['created_at', 'updated_at'] as const) {
-      if (sanitized[field] != null) {
-        let ts = typeof sanitized[field] === 'string'
-          ? new Date(sanitized[field]).getTime()
-          : Number(sanitized[field]);
-        // If server sends seconds (value < 10 billion), convert to ms
+    for (const [src, dest] of [['created_at', 'server_created_at'], ['updated_at', 'server_updated_at']] as const) {
+      const raw = sanitized[src];
+      delete sanitized[src];
+      if (raw != null) {
+        let ts = typeof raw === 'string' ? new Date(raw).getTime() : Number(raw);
         if (ts > 0 && ts < 10_000_000_000) ts *= 1000;
-        sanitized[field] = ts;
-      } else if (field === 'created_at') {
-        sanitized.created_at = Date.now();
+        sanitized[dest] = ts;
+      } else if (src === 'created_at') {
+        sanitized.server_created_at = Date.now();
       }
     }
   }

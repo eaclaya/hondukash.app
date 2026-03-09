@@ -52,7 +52,7 @@ const en: Translations = {
   auth: {
     mobileSales: 'Mobile Sales',
     businessCode: 'Business Code',
-    businessCodePlaceholder: 'e.g. barberos',
+    businessCodePlaceholder: 'e.g. acme',
     businessCodeRequired: 'Please enter your business code.',
     businessCodeInvalid: 'Business code can only contain letters, numbers, and hyphens.',
     businessCodeHint: 'Enter the code provided by your administrator',
