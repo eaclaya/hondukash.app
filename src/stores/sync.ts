@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import * as SecureStore from 'expo-secure-store'
+import * as SecureStore from '@/lib/storage'
 import type { SyncStatus } from '@/shared/types'
 
 const LAST_SYNC_KEY = 'last_sync_at'

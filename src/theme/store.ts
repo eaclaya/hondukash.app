@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import * as SecureStore from 'expo-secure-store'
+import * as SecureStore from '@/lib/storage'
 
 const THEME_KEY = 'app_theme'
 

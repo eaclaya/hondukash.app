@@ -1,40 +1,46 @@
-import type { UserProfile, AppConfig } from '@/shared/types';
+import type { UserProfile, AppConfig } from '@/shared/types'
 
 /**
- * Check if a user has a specific permission.
- * Superadmin role bypasses all permission checks.
+ * Check if a user has a specific permission string.
+ * Permission format: "entity:action" (e.g., "invoices:create", "clients:view")
  */
-export function hasPermission(user: UserProfile, permission: string): boolean {
-  if (user.role === 'Superadmin') return true;
-  return user.permissions.includes(permission);
+export function hasPermission(user: UserProfile | null, permission: string): boolean {
+  if (!user) return false
+  return user.permissions.includes(permission)
 }
 
 /**
- * Check if a feature is enabled, with two-layer gating:
- * 1. Config feature flag must be enabled
- * 2. User role must be in the allowed roles list (Superadmin always passes)
+ * Check multiple permissions — returns true if user has ALL of them.
  */
-export function isFeatureEnabled(config: AppConfig, feature: keyof AppConfig['features'], userRole: string): boolean {
-  if (userRole === 'Superadmin') return true;
-  return Boolean(config.features[feature]);
+export function hasAllPermissions(user: UserProfile | null, permissions: string[]): boolean {
+  if (!user) return false
+  return permissions.every((p) => user.permissions.includes(p))
 }
 
 /**
- * Check if user can create invoices based on config + role.
+ * Check multiple permissions — returns true if user has ANY of them.
  */
-export function canCreateInvoices(config: AppConfig, userRole: string): boolean {
-  if (userRole === 'Superadmin') return true;
-  if (!config.features.app_invoices_enabled) return false;
-  const roles = config.features.app_invoices_roles;
-  return roles.length === 0 || roles.includes(userRole);
+export function hasAnyPermission(user: UserProfile | null, permissions: string[]): boolean {
+  if (!user) return false
+  return permissions.some((p) => user.permissions.includes(p))
 }
 
 /**
- * Check if user can create quotes based on config + role.
+ * Check if user can create invoices.
+ * Requires both config feature flag AND user permission.
  */
-export function canCreateQuotes(config: AppConfig, userRole: string): boolean {
-  if (userRole === 'Superadmin') return true;
-  if (!config.features.app_quotes_enabled) return false;
-  const roles = config.features.app_quotes_roles;
-  return roles.length === 0 || roles.includes(userRole);
+export function canCreateInvoices(config: AppConfig | null, user: UserProfile | null): boolean {
+  if (!config || !user) return false
+  if (!config.features.app_invoices_enabled) return false
+  return hasPermission(user, 'invoices:create')
+}
+
+/**
+ * Check if user can create quotes.
+ * Requires both config feature flag AND user permission.
+ */
+export function canCreateQuotes(config: AppConfig | null, user: UserProfile | null): boolean {
+  if (!config || !user) return false
+  if (!config.features.app_quotes_enabled) return false
+  return hasPermission(user, 'quotes:create')
 }

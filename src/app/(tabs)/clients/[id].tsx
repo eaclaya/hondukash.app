@@ -16,6 +16,7 @@ import { useConfigStore } from '@/stores/config'
 import { useTheme, type Colors } from '@/theme'
 import LocationPicker from '@/components/LocationPicker'
 import { useClient } from '@/hooks/useClients'
+import { useFeatureAccess } from '@/hooks/useFeatureAccess'
 import type PriceList from '@/db/models/PriceList'
 
 export default function ClientDetailScreen() {
@@ -26,6 +27,7 @@ export default function ClientDetailScreen() {
   const { colors } = useTheme()
   const styles = useMemo(() => createStyles(colors), [colors])
   const { client, isLoading } = useClient(id)
+  const { canUpdateClient, canDeleteClient } = useFeatureAccess()
   const [priceListName, setPriceListName] = useState<string | null>(null)
 
   useEffect(() => {
@@ -129,7 +131,7 @@ export default function ClientDetailScreen() {
       <Stack.Screen
         options={{
           title: client.name,
-          headerRight: () => (
+          headerRight: (canUpdateClient || client.isLocal) ? () => (
             <TouchableOpacity
               onPress={() => router.push({ pathname: '/(tabs)/clients/edit', params: { id: client.id } })}
               accessibilityRole="button"
@@ -137,7 +139,7 @@ export default function ClientDetailScreen() {
             >
               <Text style={styles.editButton}>{t('common.edit')}</Text>
             </TouchableOpacity>
-          ),
+          ) : undefined,
         }}
       />
 
@@ -269,7 +271,7 @@ export default function ClientDetailScreen() {
         </View>
       </View>
 
-      {client.isLocal && (
+      {(client.isLocal || canDeleteClient) && (
         <TouchableOpacity style={styles.deleteButton} onPress={handleDelete}>
           <Text style={styles.deleteButtonText}>{t('common.delete')}</Text>
         </TouchableOpacity>

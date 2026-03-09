@@ -6,7 +6,10 @@
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "desktop:dev": "tsc -p desktop/tsconfig.json && concurrently \"expo start --web --port 8081\" \"wait-on http://localhost:8081 && NODE_ENV=development electron desktop/dist/main.js\"",
+    "desktop:build-web": "expo export --platform web",
+    "desktop:package": "npm run desktop:build-web && tsc -p desktop/tsconfig.json && electron-forge package --config desktop/forge.config.ts"
   },
   "dependencies": {
     "@expo-google-fonts/dm-sans": "^0.4.2",
@@ -15,6 +18,8 @@
     "@react-native-community/netinfo": "^12.0.1",
     "@rnmapbox/maps": "^10.2.10",
     "axios": "^1.13.5",
+    "babel-preset-expo": "~54.0.10",
+    "electron-store": "^8.2.0",
     "expo": "~54.0.33",
     "expo-camera": "~17.0.10",
     "expo-constants": "^18.0.13",
@@ -26,20 +31,30 @@
     "expo-secure-store": "^15.0.8",
     "expo-status-bar": "~3.0.9",
     "react": "19.1.0",
+    "react-dom": "19.1.0",
     "react-native": "0.81.5",
     "react-native-gesture-handler": "^2.30.0",
     "react-native-get-random-values": "~1.11.0",
     "react-native-safe-area-context": "^5.6.2",
     "react-native-screens": "^4.23.0",
     "react-native-svg": "15.12.1",
+    "react-native-web": "^0.21.0",
     "uuid": "^13.0.0",
     "zod": "^4.3.6",
     "zustand": "^5.0.11"
   },
   "devDependencies": {
+    "@electron-forge/cli": "^7.6.0",
+    "@electron-forge/maker-deb": "^7.6.0",
+    "@electron-forge/maker-dmg": "^7.6.0",
+    "@electron-forge/maker-squirrel": "^7.6.0",
     "@types/react": "~19.1.0",
     "@types/uuid": "^10.0.0",
-    "typescript": "~5.9.2"
+    "concurrently": "^9.1.0",
+    "electron": "^33.3.0",
+    "tsx": "^4.19.0",
+    "typescript": "~5.9.2",
+    "wait-on": "^8.0.0"
   },
   "private": true
 }

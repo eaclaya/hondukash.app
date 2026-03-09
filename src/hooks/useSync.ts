@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { AppState, AppStateStatus } from 'react-native';
+import { AppState, AppStateStatus, Platform } from 'react-native';
 import { runSync, runBootstrapSync, forceFullResync } from '@/sync/engine';
 import { useSyncStore } from '@/stores/sync';
 import { useAuthStore } from '@/stores/auth';
@@ -70,9 +70,21 @@ export function useSync() {
 
   // Sync on app foreground
   useEffect(() => {
+    if (Platform.OS === 'web') {
+      const handleVisibilityChange = () => {
+        if (document.visibilityState === 'visible') {
+          const authState = useAuthStore.getState();
+          if (isConnected && authState.isAuthenticated) {
+            sync();
+          }
+        }
+      };
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+      return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }
+
     const handleAppStateChange = (nextState: AppStateStatus) => {
       if (nextState === 'active') {
-        // Read fresh state at event time, not stale closure values
         const authState = useAuthStore.getState();
         if (isConnected && authState.isAuthenticated) {
           sync();

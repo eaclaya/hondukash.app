@@ -5,6 +5,7 @@ import { database } from '@/db';
 import { useTranslation } from '@/i18n';
 import { useTheme, type Colors } from '@/theme';
 import { useSync } from '@/hooks/useSync';
+import { useFeatureAccess } from '@/hooks/useFeatureAccess';
 import SyncIndicator from '@/components/SyncIndicator';
 import type Client from '@/db/models/Client';
 
@@ -14,6 +15,7 @@ export default function ClientsScreen() {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { sync, isSyncing } = useSync();
+  const { canCreateClient } = useFeatureAccess();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const onRefresh = useCallback(() => { setIsRefreshing(true); sync(); }, [sync]);
   useEffect(() => { if (!isSyncing) setIsRefreshing(false); }, [isSyncing]);
@@ -160,15 +162,17 @@ export default function ClientsScreen() {
       )}
 
       {/* FAB */}
-      <TouchableOpacity
-        style={styles.fab}
-        onPress={() => router.push('/(tabs)/clients/create')}
-        activeOpacity={0.8}
-        accessibilityRole="button"
-        accessibilityLabel={t('clients.createNew')}
-      >
-        <Text style={styles.fabIcon}>+</Text>
-      </TouchableOpacity>
+      {canCreateClient && (
+        <TouchableOpacity
+          style={styles.fab}
+          onPress={() => router.push('/(tabs)/clients/create')}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel={t('clients.createNew')}
+        >
+          <Text style={styles.fabIcon}>+</Text>
+        </TouchableOpacity>
+      )}
     </View>
   );
 }

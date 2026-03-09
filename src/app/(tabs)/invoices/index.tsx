@@ -58,7 +58,7 @@ export default function InvoicesScreen() {
   const { colors } = useTheme()
   const styles = useMemo(() => createStyles(colors), [colors])
   const STATUS_CONFIG = useMemo(() => getStatusConfig(t, colors), [t, colors])
-  const { canInvoice, canQuote } = useFeatureAccess()
+  const { canViewInvoices, canCreateInvoice, canViewQuotes, canCreateQuote } = useFeatureAccess()
   const { sync, isSyncing } = useSync()
   const [isRefreshing, setIsRefreshing] = useState(false)
   const onRefresh = useCallback(() => { setIsRefreshing(true); sync() }, [sync])
@@ -66,7 +66,7 @@ export default function InvoicesScreen() {
   const [documents, setDocuments] = useState<ListDocument[]>([])
   const [clientNames, setClientNames] = useState<Record<string, string>>({})
   const [search, setSearch] = useState('')
-  const [docType, setDocType] = useState<DocumentType>(canInvoice ? 'invoices' : 'quotes')
+  const [docType, setDocType] = useState<DocumentType>(canViewInvoices ? 'invoices' : 'quotes')
   const [filter, setFilter] = useState<'all' | 'draft' | 'error'>('all')
   const [isLoading, setIsLoading] = useState(true)
 
@@ -262,7 +262,7 @@ export default function InvoicesScreen() {
       <Stack.Screen options={{ title: t('invoices.title'), headerRight: () => <SyncIndicator /> }} />
 
       {/* Document Type Toggle — only show if both features enabled */}
-      {canInvoice && canQuote && (
+      {canViewInvoices && canViewQuotes && (
         <View style={styles.docTypeContainer}>
           <TouchableOpacity
             style={[styles.docTypeTab, docType === 'invoices' && styles.docTypeTabActive]}
@@ -357,7 +357,7 @@ export default function InvoicesScreen() {
       )}
 
       {/* FAB — show only if user can create the current doc type */}
-      {((docType === 'invoices' && canInvoice) || (docType === 'quotes' && canQuote)) && (
+      {((docType === 'invoices' && canCreateInvoice) || (docType === 'quotes' && canCreateQuote)) && (
         <TouchableOpacity
           style={styles.fab}
           onPress={() => router.push('/(tabs)/invoices/create')}

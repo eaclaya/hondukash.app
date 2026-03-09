@@ -224,6 +224,7 @@ const es = {
     locationPermissionDenied: 'Permiso de ubicación denegado',
     locationError: 'No se pudo obtener la ubicación. Intente de nuevo.',
     noLocation: 'Sin ubicación fijada',
+    locationDesktopUnavailable: 'Ubicación no disponible en escritorio',
     deleteTitle: 'Eliminar Cliente',
     deleteConfirm: '¿Está seguro que desea eliminar este cliente? Esta acción no se puede deshacer.'
   },

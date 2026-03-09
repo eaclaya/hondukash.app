@@ -6,7 +6,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useSyncStore } from '@/stores/sync'
 import { useLocaleStore, useTranslation } from '@/i18n'
 import { useTheme, useThemeStore } from '@/theme'
-import { View, ActivityIndicator, StyleSheet } from 'react-native'
+import { View, ActivityIndicator, StyleSheet, Platform } from 'react-native'
 import Toast, { showToast } from '@/components/Toast'
 import { useNetworkStatus } from '@/hooks/useNetworkStatus'
 import { useFonts, DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, DMSans_700Bold, DMSans_800ExtraBold } from '@expo-google-fonts/dm-sans'
@@ -65,7 +65,7 @@ export default function RootLayout() {
     const inAuthGroup = segments[0] === '(auth)'
 
     if (!isAuthenticated && !inAuthGroup) {
-      router.replace('/(auth)/qr-scan')
+      router.replace(Platform.OS === 'web' ? '/(auth)/tenant-select' : '/(auth)/qr-scan')
     } else if (isAuthenticated && inAuthGroup) {
       router.replace('/(tabs)')
     }

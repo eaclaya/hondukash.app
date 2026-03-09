@@ -41,7 +41,7 @@ export default function HomeScreen() {
   const { colors } = useTheme()
   const styles = useMemo(() => createStyles(colors), [colors])
   const STATUS_CONFIG = useMemo(() => getStatusConfig(colors), [colors])
-  const { canInvoice, canQuote } = useFeatureAccess()
+  const { canCreateInvoice, canCreateQuote, canViewRevenue } = useFeatureAccess()
   const [isRefreshing, setIsRefreshing] = useState(false)
   const onRefresh = useCallback(() => { setIsRefreshing(true); sync() }, [sync])
   useEffect(() => { if (!isSyncing) setIsRefreshing(false) }, [isSyncing])
@@ -224,7 +224,7 @@ export default function HomeScreen() {
       </View>
 
       {/* CTA Button */}
-      {(canInvoice || canQuote) && (
+      {(canCreateInvoice || canCreateQuote) && (
         <TouchableOpacity
           style={styles.ctaButton}
           onPress={() => router.push('/(tabs)/invoices/create')}

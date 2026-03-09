@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, Image, RefreshControl } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { Stack, useRouter } from 'expo-router';
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from '@/lib/storage';
 import { database } from '@/db';
 import { Q } from '@nozbe/watermelondb';
 import { formatCurrency, matchesKeywords } from '@/shared/utils';

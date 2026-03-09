@@ -55,7 +55,7 @@ export {
 } from './calculations'
 
 // Re-export permissions
-export { hasPermission, isFeatureEnabled } from './permissions'
+export { hasPermission, hasAllPermissions, hasAnyPermission, canCreateInvoices, canCreateQuotes } from './permissions'
 
 // Re-export search
 export { matchesKeywords } from './search'

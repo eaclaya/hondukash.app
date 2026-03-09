@@ -15,6 +15,7 @@ import { showToast } from '@/components/Toast'
 import { formatCurrency, formatDate } from '@/shared/utils'
 import { useTranslation } from '@/i18n'
 import { useTheme, type Colors } from '@/theme'
+import { useFeatureAccess } from '@/hooks/useFeatureAccess'
 import type Quote from '@/db/models/Quote'
 import type QuoteItem from '@/db/models/QuoteItem'
 import type Product from '@/db/models/Product'
@@ -47,6 +48,7 @@ export default function QuoteDetailScreen() {
   const [quote, setQuote] = useState<Quote | null>(null)
   const [items, setItems] = useState<ItemWithProductName[]>([])
   const [clientName, setClientName] = useState<string>('')
+  const { canDeleteQuote } = useFeatureAccess()
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
@@ -282,7 +284,7 @@ export default function QuoteDetailScreen() {
         </View>
       )}
 
-      {quote.isLocal && (
+      {(quote.isLocal || canDeleteQuote) && (
         <TouchableOpacity style={styles.deleteButton} onPress={handleDelete}>
           <Text style={styles.deleteButtonText}>{t('common.delete')}</Text>
         </TouchableOpacity>

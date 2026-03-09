@@ -1,5 +1,5 @@
-import { useState, useCallback, useMemo } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, Image } from 'react-native';
+import { useState, useCallback, useMemo, useEffect } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, Image, Platform } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/hooks/useAuth';
@@ -18,6 +18,13 @@ export default function QRScanScreen() {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+
+  // Redirect to manual login on web (no camera available)
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      router.replace('/(auth)/tenant-select');
+    }
+  }, []);
 
   const handleBarCodeScanned = useCallback(
     async ({ data }: { data: string }) => {
@@ -61,6 +68,9 @@ export default function QRScanScreen() {
   const handleManualLogin = () => {
     router.push('/(auth)/tenant-select');
   };
+
+  // Web: render nothing while redirecting
+  if (Platform.OS === 'web') return null;
 
   // Permission not yet determined
   if (!permission) {

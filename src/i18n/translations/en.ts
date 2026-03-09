@@ -226,6 +226,7 @@ const en: Translations = {
     locationPermissionDenied: 'Location permission was denied',
     locationError: 'Could not get location. Try again.',
     noLocation: 'No location pinned',
+    locationDesktopUnavailable: 'Location not available on desktop',
     deleteTitle: 'Delete Client',
     deleteConfirm: 'Are you sure you want to delete this client? This cannot be undone.'
   },

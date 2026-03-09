@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import * as SecureStore from 'expo-secure-store'
+import * as SecureStore from '@/lib/storage'
 import type { AppConfig } from '@/shared/types'
 
 const CONFIG_KEY = 'app_config'

@@ -1,5 +1,5 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from '@/lib/storage';
 import { useLocaleStore } from '@/i18n';
 
 const TENANT_DOMAIN_KEY = 'tenant_domain';

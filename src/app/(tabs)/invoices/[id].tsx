@@ -51,7 +51,7 @@ export default function InvoiceDetailScreen() {
   const [invoice, setInvoice] = useState<Invoice | null>(null)
   const [items, setItems] = useState<ItemWithProductName[]>([])
   const [clientName, setClientName] = useState<string>('')
-  const { canQuote } = useFeatureAccess()
+  const { canUpdateInvoice, canDeleteInvoice, canCreateQuote } = useFeatureAccess()
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
@@ -453,19 +453,24 @@ export default function InvoiceDetailScreen() {
         </View>
       )}
 
-      {invoice.isLocal && (
+      {/* Actions: local records can always be edited/deleted; synced records require permissions */}
+      {(invoice.isLocal || canUpdateInvoice || canDeleteInvoice) && (
         <View style={{ gap: 12 }}>
-          <TouchableOpacity style={styles.editButton} onPress={handleEdit}>
-            <Text style={styles.editButtonText}>{t('invoices.editInvoice')}</Text>
-          </TouchableOpacity>
-          {canQuote && (
+          {(invoice.isLocal || canUpdateInvoice) && (
+            <TouchableOpacity style={styles.editButton} onPress={handleEdit}>
+              <Text style={styles.editButtonText}>{t('invoices.editInvoice')}</Text>
+            </TouchableOpacity>
+          )}
+          {invoice.isLocal && canCreateQuote && (
             <TouchableOpacity style={styles.convertButton} onPress={handleConvertToQuote}>
               <Text style={styles.convertButtonText}>{t('invoices.convertToQuote')}</Text>
             </TouchableOpacity>
           )}
-          <TouchableOpacity style={styles.deleteButton} onPress={handleDelete}>
-            <Text style={styles.deleteButtonText}>{t('common.delete')}</Text>
-          </TouchableOpacity>
+          {(invoice.isLocal || canDeleteInvoice) && (
+            <TouchableOpacity style={styles.deleteButton} onPress={handleDelete}>
+              <Text style={styles.deleteButtonText}>{t('common.delete')}</Text>
+            </TouchableOpacity>
+          )}
         </View>
       )}
     </ScrollView>
