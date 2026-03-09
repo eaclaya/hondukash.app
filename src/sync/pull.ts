@@ -53,6 +53,18 @@ export async function pullChanges(storeId: string, lastPulledAt: number | null, 
     }
   }
 
+  // Deduplicate records by ID within each table.
+  // The server may return the same record in both created and updated arrays,
+  // especially on full pulls (lastPulledAt=null). Last occurrence wins.
+  for (const table of Object.keys(changes)) {
+    const seen = new Map<string, any>();
+    for (const record of changes[table].updated) {
+      seen.set(record.id, record);
+    }
+    changes[table].updated = Array.from(seen.values());
+    changes[table].deleted = [...new Set(changes[table].deleted)];
+  }
+
   // Remap server IDs → local WDB IDs for locally-created records.
   // Without this, WDB can't match pulled records to local ones and creates duplicates.
   const mappableTables = ['clients', 'invoices', 'quotes'] as const;
