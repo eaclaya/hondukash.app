@@ -27,9 +27,10 @@ export default function ClientsScreen() {
     const sub = database
       .get<Client>('clients')
       .query()
-      .observeWithColumns(['name', 'type', 'phone', 'email', 'is_local', 'server_id'])
+      .observeWithColumns(['name', 'type', 'phone', 'email', 'is_local', 'server_id', 'created_at'])
       .subscribe((records) => {
-        setClients(records);
+        const sorted = [...records].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+        setClients(sorted);
         setIsLoading(false);
       });
 

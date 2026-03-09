@@ -1,4 +1,4 @@
-# HonduKash Mobile
+# HonduKash App
 
 React Native mobile app for HonduKash built with Expo SDK 54, Expo Router, WatermelonDB (offline-first), and Zustand.
 
@@ -63,16 +63,19 @@ This generates the `/ios` and `/android` directories.
 ### 3. Run the development build
 
 **iOS** (requires macOS + Xcode):
+
 ```bash
 npx expo run:ios
 ```
 
 **Android** (requires Android Studio / emulator):
+
 ```bash
 npx expo run:android
 ```
 
 **Web** (limited — WatermelonDB not supported):
+
 ```bash
 npx expo start --web
 ```
@@ -141,16 +144,19 @@ This creates an `eas.json` file. A recommended configuration:
 #### 4. Build for production
 
 **iOS**:
+
 ```bash
 eas build --platform ios --profile production
 ```
 
 **Android**:
+
 ```bash
 eas build --platform android --profile production
 ```
 
 **Both platforms**:
+
 ```bash
 eas build --platform all --profile production
 ```
@@ -158,11 +164,13 @@ eas build --platform all --profile production
 ### 5. Submit to stores
 
 **Apple App Store**:
+
 ```bash
 eas submit --platform ios
 ```
 
 **Google Play Store**:
+
 ```bash
 eas submit --platform android
 ```
@@ -172,15 +180,18 @@ eas submit --platform android
 If you prefer building locally instead of using EAS cloud:
 
 **Android APK/AAB**:
+
 ```bash
 npx expo prebuild --platform android
 cd android && ./gradlew assembleRelease
 ```
 
 **iOS** (requires macOS + Xcode + Apple Developer account):
+
 ```bash
 npx expo prebuild --platform ios
 ```
+
 Then open `ios/hondukashmobile.xcworkspace` in Xcode and archive.
 
 ## Key Features
@@ -192,13 +203,13 @@ Then open `ios/hondukashmobile.xcworkspace` in Xcode and archive.
 
 ## Useful Commands
 
-| Command | Description |
-|---------|-------------|
-| `npx expo start` | Start Metro bundler |
-| `npx expo run:ios` | Build and run on iOS |
-| `npx expo run:android` | Build and run on Android |
-| `npx expo prebuild` | Generate native projects |
-| `npx expo prebuild --clean` | Regenerate native projects from scratch |
-| `eas build --profile development` | Create a development build via EAS |
-| `eas build --profile production` | Create a production build via EAS |
-| `npx expo install --check` | Check for dependency version mismatches |
+| Command                           | Description                             |
+| --------------------------------- | --------------------------------------- |
+| `npx expo start`                  | Start Metro bundler                     |
+| `npx expo run:ios`                | Build and run on iOS                    |
+| `npx expo run:android`            | Build and run on Android                |
+| `npx expo prebuild`               | Generate native projects                |
+| `npx expo prebuild --clean`       | Regenerate native projects from scratch |
+| `eas build --profile development` | Create a development build via EAS      |
+| `eas build --profile production`  | Create a production build via EAS       |
+| `npx expo install --check`        | Check for dependency version mismatches |

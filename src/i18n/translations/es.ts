@@ -300,7 +300,7 @@ const es = {
     syncFailedMessage: 'No se pudo completar la sincronización. Intente de nuevo.',
     resetSuccess: 'Los datos locales han sido restablecidos y re-sincronizados.',
     resetFailed: 'Error al restablecer datos. Intente de nuevo.',
-    appVersion: 'HonduKash Mobile v1.0.0',
+    appVersion: 'HonduKash App v1.0.0',
     appTagline: 'Facturación sin conexión',
     language: 'Idioma',
     spanish: 'Español',

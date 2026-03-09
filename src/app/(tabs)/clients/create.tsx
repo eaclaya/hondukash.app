@@ -43,6 +43,7 @@ export default function CreateClientScreen() {
   const { isConnected } = useNetworkStatus()
   const [isSaving, setIsSaving] = useState(false)
   const [locationCoords, setLocationCoords] = useState<{ lat: number; lng: number } | null>(null)
+  const [scrollEnabled, setScrollEnabled] = useState(true)
 
   useEffect(() => {
     database
@@ -96,6 +97,7 @@ export default function CreateClientScreen() {
           client.isActive = true
           client.salesmanId = salesmanId
           client.priceListId = priceListId
+          client.createdAt = Date.now()
         })
       })
 
@@ -121,6 +123,8 @@ export default function CreateClientScreen() {
         style={styles.container}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        scrollEnabled={scrollEnabled}
+        nestedScrollEnabled
       >
         <Stack.Screen options={{ title: t('clients.newClient') }} />
 
@@ -372,7 +376,7 @@ export default function CreateClientScreen() {
         </View>
 
         <View style={styles.fieldGroup}>
-          <LocationPicker value={locationCoords} onChange={setLocationCoords} />
+          <LocationPicker value={locationCoords} onChange={setLocationCoords} onScrollEnabled={setScrollEnabled} />
         </View>
 
         {/* Save Button */}

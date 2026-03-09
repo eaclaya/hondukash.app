@@ -29,7 +29,6 @@
       "package": "com.hondukash.mobile",
       "permissions": [
         "android.permission.CAMERA",
-        "android.permission.RECORD_AUDIO",
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_COARSE_LOCATION"
       ]
@@ -62,6 +61,7 @@
         }
       ]
     ],
+    "privacyUrl": "https://hondukash.com/privacy",
     "extra": {
       "router": {},
       "eas": {

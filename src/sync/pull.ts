@@ -204,6 +204,22 @@ function sanitizeRecord(record: any, table: string): any {
     sanitized.salesman_id = sanitized.salesman_id ?? null;
   }
 
+  // Normalize created_at/updated_at to millisecond timestamps for clients/products
+  if (table === 'clients' || table === 'products') {
+    for (const field of ['created_at', 'updated_at'] as const) {
+      if (sanitized[field] != null) {
+        let ts = typeof sanitized[field] === 'string'
+          ? new Date(sanitized[field]).getTime()
+          : Number(sanitized[field]);
+        // If server sends seconds (value < 10 billion), convert to ms
+        if (ts > 0 && ts < 10_000_000_000) ts *= 1000;
+        sanitized[field] = ts;
+      } else if (field === 'created_at') {
+        sanitized.created_at = Date.now();
+      }
+    }
+  }
+
   // Ensure boolean fields are actual booleans (not 0/1)
   const boolFields = ['is_service', 'is_active', 'is_default', 'is_local'];
   for (const field of boolFields) {

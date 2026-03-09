@@ -48,6 +48,7 @@ export default function EditClientScreen() {
   const [priceListId, setPriceListId] = useState<string | null>(null)
   const [priceLists, setPriceLists] = useState<PriceList[]>([])
   const [locationCoords, setLocationCoords] = useState<{ lat: number; lng: number } | null>(null)
+  const [scrollEnabled, setScrollEnabled] = useState(true)
 
   const CLIENT_TYPES = [
     { value: 'individual', label: t('clientTypes.individual') },
@@ -187,6 +188,8 @@ export default function EditClientScreen() {
         style={styles.container}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        scrollEnabled={scrollEnabled}
+        nestedScrollEnabled
       >
         <Stack.Screen options={{ title: t('clients.editClient') }} />
 
@@ -435,7 +438,7 @@ export default function EditClientScreen() {
         </View>
 
         <View style={styles.fieldGroup}>
-          <LocationPicker value={locationCoords} onChange={setLocationCoords} />
+          <LocationPicker value={locationCoords} onChange={setLocationCoords} onScrollEnabled={setScrollEnabled} />
         </View>
 
         {/* Save Button */}

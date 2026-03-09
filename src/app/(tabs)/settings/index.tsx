@@ -1,81 +1,69 @@
-import { useState, useMemo } from 'react'
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  ScrollView,
-  StyleSheet,
-  Alert,
-  ActivityIndicator,
-} from 'react-native'
-import { Stack, useRouter } from 'expo-router'
-import { useAuthStore } from '@/stores/auth'
-import { useSync } from '@/hooks/useSync'
-import { useNetworkStatus, useNetworkOverride } from '@/hooks/useNetworkStatus'
-import { useAuth } from '@/hooks/useAuth'
-import { timeAgo } from '@/shared/utils'
-import { database } from '@/db'
-import { useTranslation, useLocaleStore } from '@/i18n'
-import type { Locale } from '@/i18n'
-import { useTheme } from '@/theme'
-import type { Colors, ThemeMode } from '@/theme'
+import { useState, useMemo } from 'react';
+import { View, Text, TouchableOpacity, ScrollView, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+import { Stack, useRouter } from 'expo-router';
+import { useAuthStore } from '@/stores/auth';
+import { useSync } from '@/hooks/useSync';
+import { useNetworkStatus, useNetworkOverride } from '@/hooks/useNetworkStatus';
+import { useAuth } from '@/hooks/useAuth';
+import { timeAgo } from '@/shared/utils';
+import { database } from '@/db';
+import { useTranslation, useLocaleStore } from '@/i18n';
+import type { Locale } from '@/i18n';
+import { useTheme } from '@/theme';
+import type { Colors, ThemeMode } from '@/theme';
 
 export default function SettingsScreen() {
-  const { user, store, stores, tenant } = useAuthStore()
-  const { sync, bootstrap, status, lastSyncAt, isSyncing, error } = useSync()
-  const { isConnected } = useNetworkStatus()
-  const { override, setOverride } = useNetworkOverride()
-  const { logout } = useAuth()
-  const router = useRouter()
-  const { t } = useTranslation()
-  const { locale, setLocale } = useLocaleStore()
-  const { colors, themeMode, setThemeMode } = useTheme()
-  const [isResetting, setIsResetting] = useState(false)
-  const styles = useMemo(() => createStyles(colors), [colors])
+  const { user, store, stores, tenant } = useAuthStore();
+  const { sync, bootstrap, status, lastSyncAt, isSyncing, error } = useSync();
+  const { isConnected } = useNetworkStatus();
+  const { override, setOverride } = useNetworkOverride();
+  const { logout } = useAuth();
+  const router = useRouter();
+  const { t } = useTranslation();
+  const { locale, setLocale } = useLocaleStore();
+  const { colors, themeMode, setThemeMode } = useTheme();
+  const [isResetting, setIsResetting] = useState(false);
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const handleFullSync = async () => {
     if (!isConnected) {
-      Alert.alert(t('settings.offlineTitle'), t('settings.needOnlineSync'))
-      return
+      Alert.alert(t('settings.offlineTitle'), t('settings.needOnlineSync'));
+      return;
     }
     try {
-      await bootstrap()
+      await bootstrap();
     } catch {
-      Alert.alert(t('settings.syncFailed'), t('settings.syncFailedMessage'))
+      Alert.alert(t('settings.syncFailed'), t('settings.syncFailedMessage'));
     }
-  }
+  };
 
   const handleResetData = () => {
-    Alert.alert(
-      t('settings.resetLocalData'),
-      t('settings.resetConfirmMessage'),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('settings.reset'),
-          style: 'destructive',
-          onPress: async () => {
-            if (!isConnected) {
-              Alert.alert(t('settings.offlineTitle'), t('settings.needOnlineReset'))
-              return
-            }
-            setIsResetting(true)
-            try {
-              await database.write(async () => {
-                await database.unsafeResetDatabase()
-              })
-              await bootstrap()
-              Alert.alert(t('common.success'), t('settings.resetSuccess'))
-            } catch {
-              Alert.alert(t('common.error'), t('settings.resetFailed'))
-            } finally {
-              setIsResetting(false)
-            }
-          },
-        },
-      ]
-    )
-  }
+    Alert.alert(t('settings.resetLocalData'), t('settings.resetConfirmMessage'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('settings.reset'),
+        style: 'destructive',
+        onPress: async () => {
+          if (!isConnected) {
+            Alert.alert(t('settings.offlineTitle'), t('settings.needOnlineReset'));
+            return;
+          }
+          setIsResetting(true);
+          try {
+            await database.write(async () => {
+              await database.unsafeResetDatabase();
+            });
+            await bootstrap();
+            Alert.alert(t('common.success'), t('settings.resetSuccess'));
+          } catch {
+            Alert.alert(t('common.error'), t('settings.resetFailed'));
+          } finally {
+            setIsResetting(false);
+          }
+        }
+      }
+    ]);
+  };
 
   const handleLogout = () => {
     Alert.alert(t('auth.signOut'), t('auth.signOutConfirm'), [
@@ -84,18 +72,18 @@ export default function SettingsScreen() {
         text: t('auth.signOut'),
         style: 'destructive',
         onPress: async () => {
-          await logout()
-          router.replace('/(auth)/tenant-select')
-        },
-      },
-    ])
-  }
+          await logout();
+          router.replace('/(auth)/tenant-select');
+        }
+      }
+    ]);
+  };
 
   const themeOptions: { value: ThemeMode; label: string }[] = [
     { value: 'system', label: t('settings.system') },
     { value: 'light', label: t('settings.light') },
-    { value: 'dark', label: t('settings.dark') },
-  ]
+    { value: 'dark', label: t('settings.dark') }
+  ];
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -138,22 +126,12 @@ export default function SettingsScreen() {
           {themeOptions.map((opt) => (
             <TouchableOpacity
               key={opt.value}
-              style={[
-                styles.pickerOption,
-                themeMode === opt.value && styles.pickerOptionActive,
-              ]}
+              style={[styles.pickerOption, themeMode === opt.value && styles.pickerOptionActive]}
               onPress={() => setThemeMode(opt.value)}
               accessibilityRole="radio"
               accessibilityState={{ selected: themeMode === opt.value }}
             >
-              <Text
-                style={[
-                  styles.pickerOptionText,
-                  themeMode === opt.value && styles.pickerOptionTextActive,
-                ]}
-              >
-                {opt.label}
-              </Text>
+              <Text style={[styles.pickerOptionText, themeMode === opt.value && styles.pickerOptionTextActive]}>{opt.label}</Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -164,40 +142,20 @@ export default function SettingsScreen() {
       <View style={styles.card}>
         <View style={styles.pickerRow}>
           <TouchableOpacity
-            style={[
-              styles.pickerOption,
-              locale === 'es' && styles.pickerOptionActive,
-            ]}
+            style={[styles.pickerOption, locale === 'es' && styles.pickerOptionActive]}
             onPress={() => setLocale('es' as Locale)}
             accessibilityRole="radio"
             accessibilityState={{ selected: locale === 'es' }}
           >
-            <Text
-              style={[
-                styles.pickerOptionText,
-                locale === 'es' && styles.pickerOptionTextActive,
-              ]}
-            >
-              {t('settings.spanish')}
-            </Text>
+            <Text style={[styles.pickerOptionText, locale === 'es' && styles.pickerOptionTextActive]}>{t('settings.spanish')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[
-              styles.pickerOption,
-              locale === 'en' && styles.pickerOptionActive,
-            ]}
+            style={[styles.pickerOption, locale === 'en' && styles.pickerOptionActive]}
             onPress={() => setLocale('en' as Locale)}
             accessibilityRole="radio"
             accessibilityState={{ selected: locale === 'en' }}
           >
-            <Text
-              style={[
-                styles.pickerOptionText,
-                locale === 'en' && styles.pickerOptionTextActive,
-              ]}
-            >
-              {t('settings.english')}
-            </Text>
+            <Text style={[styles.pickerOptionText, locale === 'en' && styles.pickerOptionTextActive]}>{t('settings.english')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -208,15 +166,11 @@ export default function SettingsScreen() {
         <View style={styles.row}>
           <Text style={styles.rowLabel}>{t('settings.syncStatus')}</Text>
           <View style={[styles.statusDot, isConnected ? styles.online : styles.offline]} />
-          <Text style={styles.rowValue}>
-            {isConnected ? t('common.online') : t('common.offline')}
-          </Text>
+          <Text style={styles.rowValue}>{isConnected ? t('common.online') : t('common.offline')}</Text>
         </View>
         <View style={styles.row}>
           <Text style={styles.rowLabel}>{t('settings.lastSync')}</Text>
-          <Text style={styles.rowValue}>
-            {lastSyncAt ? timeAgo(lastSyncAt, t) : t('settings.never')}
-          </Text>
+          <Text style={styles.rowValue}>{lastSyncAt ? timeAgo(lastSyncAt, t) : t('settings.never')}</Text>
         </View>
         <View style={[styles.row, styles.lastRow]}>
           <Text style={styles.rowLabel}>{t('settings.syncState')}</Text>
@@ -228,9 +182,7 @@ export default function SettingsScreen() {
             {status === 'error' && t('common.error')}
           </Text>
         </View>
-        {error && (
-          <Text style={styles.syncError}>{error}</Text>
-        )}
+        {error && <Text style={styles.syncError}>{error}</Text>}
       </View>
 
       {/* Sync Actions */}
@@ -274,70 +226,28 @@ export default function SettingsScreen() {
           )}
         </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.logoutButton}
-          onPress={handleLogout}
-          activeOpacity={0.8}
-        >
+        <TouchableOpacity style={styles.logoutButton} onPress={handleLogout} activeOpacity={0.8}>
           <Text style={styles.logoutButtonText}>{t('auth.signOut')}</Text>
         </TouchableOpacity>
       </View>
 
-      {/* Dev: Network Override */}
-      {__DEV__ && (
-        <>
-          <Text style={[styles.sectionTitle, { marginTop: 32 }]}>Dev Tools</Text>
-          <View style={styles.card}>
-            <View style={[styles.row, styles.lastRow]}>
-              <Text style={styles.rowLabel}>Network</Text>
-              <View style={styles.pickerRow}>
-                {([
-                  { value: null, label: 'Auto' },
-                  { value: true, label: 'Online' },
-                  { value: false, label: 'Offline' },
-                ] as const).map((opt) => (
-                  <TouchableOpacity
-                    key={String(opt.value)}
-                    style={[
-                      styles.devPickerOption,
-                      override === opt.value && styles.pickerOptionActive,
-                    ]}
-                    onPress={() => setOverride(opt.value)}
-                  >
-                    <Text
-                      style={[
-                        styles.pickerOptionText,
-                        override === opt.value && styles.pickerOptionTextActive,
-                      ]}
-                    >
-                      {opt.label}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-          </View>
-        </>
-      )}
-
       {/* App Info */}
       <View style={styles.appInfo}>
         <Text style={styles.appInfoText}>{t('settings.appVersion')}</Text>
-        <Text style={styles.appInfoText}>{t('settings.appTagline')}</Text>
       </View>
     </ScrollView>
-  )
+  );
 }
 
 const createStyles = (c: Colors) =>
   StyleSheet.create({
     container: {
       flex: 1,
-      backgroundColor: c.bgSecondary,
+      backgroundColor: c.bgSecondary
     },
     content: {
       paddingHorizontal: 28,
-      paddingBottom: 40,
+      paddingBottom: 40
     },
     sectionTitle: {
       fontSize: 11,
@@ -347,14 +257,14 @@ const createStyles = (c: Colors) =>
       textTransform: 'uppercase',
       letterSpacing: 0.88,
       marginBottom: 6,
-      marginTop: 24,
+      marginTop: 24
     },
     card: {
       backgroundColor: c.card,
       borderRadius: 18,
       paddingHorizontal: 16,
       borderWidth: 1,
-      borderColor: c.border,
+      borderColor: c.border
     },
     row: {
       flexDirection: 'row',
@@ -362,16 +272,16 @@ const createStyles = (c: Colors) =>
       alignItems: 'center',
       paddingVertical: 14,
       borderBottomWidth: 1,
-      borderBottomColor: c.borderLight,
+      borderBottomColor: c.borderLight
     },
     lastRow: {
-      borderBottomWidth: 0,
+      borderBottomWidth: 0
     },
     rowLabel: {
       fontSize: 14,
       fontWeight: '400',
       fontFamily: 'DMSans_400Regular',
-      color: c.textSecondary,
+      color: c.textSecondary
     },
     rowValue: {
       fontSize: 14,
@@ -380,19 +290,19 @@ const createStyles = (c: Colors) =>
       color: c.text,
       flex: 1,
       textAlign: 'right',
-      marginLeft: 16,
+      marginLeft: 16
     },
     statusDot: {
       width: 8,
       height: 8,
       borderRadius: 4,
-      marginRight: 8,
+      marginRight: 8
     },
     online: {
-      backgroundColor: c.statusActive,
+      backgroundColor: c.statusActive
     },
     offline: {
-      backgroundColor: c.statusInactive,
+      backgroundColor: c.statusInactive
     },
     syncError: {
       fontSize: 13,
@@ -400,37 +310,37 @@ const createStyles = (c: Colors) =>
       fontFamily: 'DMSans_400Regular',
       color: c.danger,
       paddingHorizontal: 4,
-      paddingBottom: 12,
+      paddingBottom: 12
     },
     pickerRow: {
       flexDirection: 'row',
       gap: 12,
-      paddingVertical: 12,
+      paddingVertical: 12
     },
     pickerOption: {
       flex: 1,
       paddingVertical: 12,
       borderRadius: 14,
       backgroundColor: c.badge,
-      alignItems: 'center',
+      alignItems: 'center'
     },
     pickerOptionActive: {
       backgroundColor: c.primary,
-      borderColor: c.primary,
+      borderColor: c.primary
     },
     pickerOptionText: {
       fontSize: 14,
       fontWeight: '600',
       fontFamily: 'DMSans_600SemiBold',
-      color: c.textSecondary,
+      color: c.textSecondary
     },
     pickerOptionTextActive: {
-      color: c.primaryText,
+      color: c.primaryText
     },
     actionsGroup: {
       flexDirection: 'row',
       gap: 12,
-      marginTop: 12,
+      marginTop: 12
     },
     actionButton: {
       flex: 1,
@@ -439,23 +349,23 @@ const createStyles = (c: Colors) =>
       borderWidth: 1,
       borderColor: c.primary,
       paddingVertical: 16,
-      alignItems: 'center',
+      alignItems: 'center'
     },
     actionButtonDisabled: {
-      opacity: 0.5,
+      opacity: 0.5
     },
     actionButtonText: {
       fontSize: 14,
       fontWeight: '600',
       fontFamily: 'DMSans_600SemiBold',
-      color: c.primary,
+      color: c.primary
     },
     dangerTitle: {
       color: c.danger,
-      marginTop: 32,
+      marginTop: 32
     },
     dangerCard: {
-      gap: 12,
+      gap: 12
     },
     dangerButton: {
       backgroundColor: c.card,
@@ -463,41 +373,41 @@ const createStyles = (c: Colors) =>
       borderWidth: 1,
       borderColor: c.danger,
       paddingVertical: 16,
-      alignItems: 'center',
+      alignItems: 'center'
     },
     dangerButtonText: {
       fontSize: 14,
       fontWeight: '600',
       fontFamily: 'DMSans_600SemiBold',
-      color: c.danger,
+      color: c.danger
     },
     logoutButton: {
       backgroundColor: c.danger,
       borderRadius: 18,
       paddingVertical: 18,
-      alignItems: 'center',
+      alignItems: 'center'
     },
     logoutButtonText: {
       fontSize: 16,
       fontWeight: '600',
       fontFamily: 'DMSans_600SemiBold',
-      color: c.primaryText,
+      color: c.primaryText
     },
     devPickerOption: {
       paddingVertical: 8,
       paddingHorizontal: 14,
       borderRadius: 14,
-      backgroundColor: c.badge,
+      backgroundColor: c.badge
     },
     appInfo: {
       alignItems: 'center',
       marginTop: 32,
-      gap: 4,
+      gap: 4
     },
     appInfoText: {
       fontSize: 12,
       fontWeight: '400',
       fontFamily: 'DMSans_400Regular',
-      color: c.textMuted,
-    },
-  })
+      color: c.textMuted
+    }
+  });

@@ -61,7 +61,8 @@ export default function ProductsScreen() {
       .query(Q.where('is_active', true))
       .observeWithColumns(['name', 'price', 'is_active', 'server_id', 'sku', 'barcode', 'thumb_url'])
       .subscribe((records) => {
-        setProducts(records);
+        const sorted = [...records].sort((a, b) => a.name.localeCompare(b.name));
+        setProducts(sorted);
         setIsLoading(false);
       });
 

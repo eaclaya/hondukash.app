@@ -21,13 +21,14 @@ interface LocationPickerProps {
   value: { lat: number; lng: number } | null
   onChange?: (coords: { lat: number; lng: number }) => void
   readOnly?: boolean
+  onScrollEnabled?: (enabled: boolean) => void
 }
 
 const DEFAULT_CENTER: [number, number] = [-87.2, 14.5] // [lng, lat] Honduras
 const DEFAULT_ZOOM = 6
 const PIN_ZOOM = 15
 
-export default function LocationPicker({ value, onChange, readOnly = false }: LocationPickerProps) {
+export default function LocationPicker({ value, onChange, readOnly = false, onScrollEnabled }: LocationPickerProps) {
   const { t } = useTranslation()
   const { colors } = useTheme()
   const styles = useMemo(() => createStyles(colors), [colors])
@@ -96,7 +97,7 @@ export default function LocationPicker({ value, onChange, readOnly = false }: Lo
     return <Text style={styles.noLocationText}>{t('clients.noLocation')}</Text>
   }
 
-  const mapHeight = readOnly ? 180 : 200
+  const mapHeight = readOnly ? 220 : 260
   const centerCoordinate: [number, number] = value
     ? [value.lng, value.lat]
     : DEFAULT_CENTER
@@ -105,7 +106,12 @@ export default function LocationPicker({ value, onChange, readOnly = false }: Lo
 
   return (
     <View>
-      <View style={[styles.mapContainer, { height: mapHeight }]}>
+      <View
+        style={[styles.mapContainer, { height: mapHeight }]}
+        onTouchStart={() => !readOnly && onScrollEnabled?.(false)}
+        onTouchEnd={() => !readOnly && onScrollEnabled?.(true)}
+        onTouchCancel={() => !readOnly && onScrollEnabled?.(true)}
+      >
         <MapView
           style={styles.map}
           styleURL="mapbox://styles/mapbox/streets-v12"
