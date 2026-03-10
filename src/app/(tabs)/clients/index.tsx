@@ -29,7 +29,7 @@ export default function ClientsScreen() {
       .query()
       .observeWithColumns(['name', 'type', 'phone', 'email', 'is_local', 'server_id', 'created_at'])
       .subscribe((records) => {
-        const sorted = [...records].sort((a, b) => b.createdAt - a.createdAt);
+        const sorted = [...records].sort((a, b) => (b._raw.created_at as number) - (a._raw.created_at as number));
         setClients(sorted);
         setIsLoading(false);
       });

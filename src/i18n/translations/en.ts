@@ -68,6 +68,7 @@ const en: Translations = {
     changeBusinessCode: 'Change business code',
     businessCodeMissing: 'Please enter a business code first.',
     loginFailed: 'Login failed. Please check your credentials.',
+    networkError: 'Connection error. Please check your internet connection.',
     signOutConfirm: 'Are you sure you want to sign out?'
   },
 

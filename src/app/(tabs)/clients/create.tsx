@@ -97,7 +97,6 @@ export default function CreateClientScreen() {
           client.isActive = true
           client.salesmanId = salesmanId
           client.priceListId = priceListId
-          client.serverCreatedAt = Date.now()
         })
       })
 

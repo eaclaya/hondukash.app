@@ -98,7 +98,12 @@ export function useAuth() {
 
       return true;
     } catch (error: any) {
-      const message = error.response?.data?.message || error.response?.data?.errors?.email?.[0] || t('auth.loginFailed');
+      console.error('[auth:login]', error);
+      const message =
+        error.response?.data?.message ||
+        error.response?.data?.errors?.email?.[0] ||
+        (error.code === 'ERR_NETWORK' ? t('auth.networkError') : null) ||
+        (error.message ? `${t('auth.loginFailed')} (${error.message})` : t('auth.loginFailed'));
       setLoginError(message);
       return false;
     } finally {

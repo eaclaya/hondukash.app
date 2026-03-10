@@ -66,6 +66,7 @@ const es = {
     changeBusinessCode: 'Cambiar código de empresa',
     businessCodeMissing: 'Por favor ingrese un código de empresa primero.',
     loginFailed: 'Error de inicio de sesión. Verifique sus credenciales.',
+    networkError: 'Error de conexión. Verifique su conexión a internet.',
     signOutConfirm: '¿Está seguro que desea cerrar sesión?'
   },
 
