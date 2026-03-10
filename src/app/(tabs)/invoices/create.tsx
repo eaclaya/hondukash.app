@@ -973,6 +973,7 @@ export default function CreateInvoiceScreen() {
   }, []);
 
   const handleSave = async () => {
+    if (draft.items.length === 0) return;
     setIsSaving(true);
     const editingId = draft.editingInvoiceId;
 
@@ -1135,6 +1136,7 @@ export default function CreateInvoiceScreen() {
       case 1:
         return draft.items.length > 0;
       case 2:
+        if (draft.items.length === 0) return false;
         if (draft.paymentType === 'credit' && !draft.dueDate) return false;
         return true;
       default:

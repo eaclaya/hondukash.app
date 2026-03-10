@@ -7,12 +7,14 @@ import {
   Alert,
   ActivityIndicator,
 } from 'react-native'
-import Mapbox, { MapView, Camera, MarkerView } from '@rnmapbox/maps'
+import Mapbox, { MapView, Camera, PointAnnotation } from '@rnmapbox/maps'
+import Svg, { Path } from 'react-native-svg'
 import * as Location from 'expo-location'
 import { useTranslation } from '@/i18n'
 import { useTheme } from '@/theme'
 import type { Colors } from '@/theme'
 import { showToast } from '@/components/Toast'
+import { useNetworkStatus } from '@/hooks/useNetworkStatus'
 
 // Mapbox public token — safe to embed in client apps
 Mapbox.setAccessToken(process.env.EXPO_PUBLIC_MAPBOX_TOKEN ?? '')
@@ -32,10 +34,11 @@ export default function LocationPicker({ value, onChange, readOnly = false, onSc
   const { t } = useTranslation()
   const { colors } = useTheme()
   const styles = useMemo(() => createStyles(colors), [colors])
+  const { isConnected } = useNetworkStatus()
   const cameraRef = useRef<Camera>(null)
   const [isPinning, setIsPinning] = useState(false)
 
-  // When no saved coords, center map on the device's current location
+  // When no saved coords, pin the device's current location by default
   useEffect(() => {
     if (value || readOnly) return
     let cancelled = false
@@ -45,6 +48,7 @@ export default function LocationPicker({ value, onChange, readOnly = false, onSc
         if (status !== 'granted' || cancelled) return
         const pos = await Location.getCurrentPositionAsync({})
         if (cancelled) return
+        onChange?.({ lat: pos.coords.latitude, lng: pos.coords.longitude })
         cameraRef.current?.setCamera({
           centerCoordinate: [pos.coords.longitude, pos.coords.latitude],
           zoomLevel: PIN_ZOOM,
@@ -106,43 +110,53 @@ export default function LocationPicker({ value, onChange, readOnly = false, onSc
 
   return (
     <View>
-      <View
-        style={[styles.mapContainer, { height: mapHeight }]}
-        onTouchStart={() => !readOnly && onScrollEnabled?.(false)}
-        onTouchEnd={() => !readOnly && onScrollEnabled?.(true)}
-        onTouchCancel={() => !readOnly && onScrollEnabled?.(true)}
-      >
-        <MapView
-          style={styles.map}
-          styleURL="mapbox://styles/mapbox/streets-v12"
-          scrollEnabled={!readOnly}
-          zoomEnabled={!readOnly}
-          rotateEnabled={!readOnly}
-          pitchEnabled={!readOnly}
-          attributionEnabled={false}
-          logoEnabled={false}
-          scaleBarEnabled={false}
-          onPress={readOnly ? undefined : handleMapPress}
+      {isConnected ? (
+        <View
+          style={[styles.mapContainer, { height: mapHeight }]}
+          onTouchStart={() => !readOnly && onScrollEnabled?.(false)}
+          onTouchEnd={() => !readOnly && onScrollEnabled?.(true)}
+          onTouchCancel={() => !readOnly && onScrollEnabled?.(true)}
         >
-          <Camera
-            ref={cameraRef}
-            defaultSettings={{
-              centerCoordinate,
-              zoomLevel,
-            }}
-          />
-          {value && (
-            <MarkerView
-              coordinate={[value.lng, value.lat]}
-              allowOverlap
-            >
-              <View style={styles.marker}>
-                <View style={styles.markerDot} />
-              </View>
-            </MarkerView>
-          )}
-        </MapView>
-      </View>
+          <MapView
+            style={styles.map}
+            styleURL="mapbox://styles/mapbox/streets-v12"
+            scrollEnabled={!readOnly}
+            zoomEnabled={!readOnly}
+            rotateEnabled={!readOnly}
+            pitchEnabled={!readOnly}
+            attributionEnabled={false}
+            logoEnabled={false}
+            scaleBarEnabled={false}
+            onPress={readOnly ? undefined : handleMapPress}
+          >
+            <Camera
+              ref={cameraRef}
+              defaultSettings={{
+                centerCoordinate,
+                zoomLevel,
+              }}
+            />
+            {value && (
+              <PointAnnotation
+                id="pin"
+                coordinate={[value.lng, value.lat]}
+                anchor={{ x: 0.5, y: 1 }}
+              >
+                <Svg width={32} height={40} viewBox="0 0 24 30">
+                  <Path
+                    d="M12 0C5.373 0 0 5.373 0 12c0 9 12 18 12 18s12-9 12-18c0-6.627-5.373-12-12-12zm0 16a4 4 0 110-8 4 4 0 010 8z"
+                    fill="#E53935"
+                  />
+                </Svg>
+              </PointAnnotation>
+            )}
+          </MapView>
+        </View>
+      ) : (
+        <View style={[styles.mapContainer, styles.offlineMap, { height: mapHeight }]}>
+          <Text style={styles.offlineText}>{t('common.offline')}</Text>
+        </View>
+      )}
       {value && (
         <Text style={styles.coordsText}>
           {value.lat.toFixed(6)}, {value.lng.toFixed(6)}
@@ -198,21 +212,15 @@ const createStyles = (c: Colors) =>
     map: {
       flex: 1,
     },
-    marker: {
-      width: 24,
-      height: 24,
-      borderRadius: 12,
-      backgroundColor: 'rgba(0, 0, 0, 0.15)',
+    offlineMap: {
       alignItems: 'center',
       justifyContent: 'center',
+      backgroundColor: c.inputBg ?? c.card,
     },
-    markerDot: {
-      width: 12,
-      height: 12,
-      borderRadius: 6,
-      backgroundColor: c.primary,
-      borderWidth: 2,
-      borderColor: '#fff',
+    offlineText: {
+      fontSize: 14,
+      color: c.textMuted,
+      fontStyle: 'italic',
     },
     coordsText: {
       fontSize: 12,

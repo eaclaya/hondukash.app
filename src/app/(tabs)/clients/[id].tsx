@@ -10,6 +10,7 @@ import {
 } from 'react-native'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { database } from '@/db'
+import { runSync } from '@/sync/engine'
 import { formatCurrency } from '@/shared/utils'
 import { useTranslation } from '@/i18n'
 import { useConfigStore } from '@/stores/config'
@@ -58,6 +59,7 @@ export default function ClientDetailScreen() {
               await database.write(async () => {
                 await client!.markAsDeleted()
               })
+              runSync().catch(() => {})
               router.back()
             } catch (error) {
               if (__DEV__) console.warn('Failed to delete client:', error)

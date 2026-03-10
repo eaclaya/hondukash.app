@@ -15,6 +15,7 @@ import { formatCurrency, formatDate } from '@/shared/utils'
 import { useTranslation } from '@/i18n'
 import { useTheme, type Colors } from '@/theme'
 import { showToast } from '@/components/Toast'
+import { runSync } from '@/sync/engine'
 import { useInvoiceDraftStore } from '@/stores/invoice-draft'
 import type Invoice from '@/db/models/Invoice'
 import type InvoiceItem from '@/db/models/InvoiceItem'
@@ -225,6 +226,7 @@ export default function InvoiceDetailScreen() {
                 )
               })
               showToast(t('common.success'), 'success')
+              runSync().catch(() => {})
               router.replace('/(tabs)/invoices')
             } catch (error) {
               if (__DEV__) console.warn('Failed to convert invoice to quote:', error)
@@ -255,6 +257,7 @@ export default function InvoiceDetailScreen() {
                 )
               })
               showToast(t('common.deleted'), 'success')
+              runSync().catch(() => {})
               router.back()
             } catch (error) {
               if (__DEV__) console.warn('Failed to delete invoice:', error)

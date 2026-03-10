@@ -12,6 +12,7 @@ import {
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { database } from '@/db'
 import { showToast } from '@/components/Toast'
+import { runSync } from '@/sync/engine'
 import { formatCurrency, formatDate } from '@/shared/utils'
 import { useTranslation } from '@/i18n'
 import { useTheme, type Colors } from '@/theme'
@@ -129,6 +130,7 @@ export default function QuoteDetailScreen() {
                 )
               })
               showToast(t('common.deleted'), 'success')
+              runSync().catch(() => {})
               router.back()
             } catch (error) {
               if (__DEV__) console.warn('Failed to delete quote:', error)
