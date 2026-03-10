@@ -1107,7 +1107,7 @@ export default function CreateInvoiceScreen() {
       }
       router.replace('/(tabs)/invoices');
     } catch (error) {
-      console.error('Failed to save invoice:', error);
+      if (__DEV__) console.warn('Failed to save invoice:', error);
       Alert.alert(t('common.error'), t('createInvoice.saveFailed'));
     } finally {
       setIsSaving(false);

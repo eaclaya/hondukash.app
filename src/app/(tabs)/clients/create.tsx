@@ -106,7 +106,7 @@ export default function CreateClientScreen() {
       }
       router.back()
     } catch (error) {
-      console.error('Failed to create client:', error)
+      if (__DEV__) console.warn('Failed to create client:', error)
       Alert.alert(t('common.error'), t('clients.createFailed'))
     } finally {
       setIsSaving(false)

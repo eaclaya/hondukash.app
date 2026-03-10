@@ -60,7 +60,7 @@ export default function ClientDetailScreen() {
               })
               router.back()
             } catch (error) {
-              console.error('Failed to delete client:', error)
+              if (__DEV__) console.warn('Failed to delete client:', error)
             }
           },
         },

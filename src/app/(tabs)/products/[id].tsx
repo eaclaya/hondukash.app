@@ -105,7 +105,7 @@ export default function ProductDetailScreen() {
           // Price list products may not exist
         }
       } catch (error) {
-        console.error('Failed to load product:', error);
+        if (__DEV__) console.warn('Failed to load product:', error);
       } finally {
         if (isMounted) setIsLoading(false);
       }

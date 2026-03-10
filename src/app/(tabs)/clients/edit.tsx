@@ -103,7 +103,7 @@ export default function EditClientScreen() {
           }
         }
       } catch (error) {
-        console.error('Failed to load client:', error)
+        if (__DEV__) console.warn('Failed to load client:', error)
         Alert.alert(t('common.error'), t('clients.loadFailed'))
         router.back()
       } finally {
@@ -163,7 +163,7 @@ export default function EditClientScreen() {
       }
       router.back()
     } catch (error) {
-      console.error('Failed to update client:', error)
+      if (__DEV__) console.warn('Failed to update client:', error)
       Alert.alert(t('common.error'), t('clients.updateFailed'))
     } finally {
       setIsSaving(false)

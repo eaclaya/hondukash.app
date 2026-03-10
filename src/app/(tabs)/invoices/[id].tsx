@@ -100,7 +100,7 @@ export default function InvoiceDetailScreen() {
 
         if (isMounted) setItems(itemsWithNames)
       } catch (error) {
-        console.error('Failed to load invoice:', error)
+        if (__DEV__) console.warn('Failed to load invoice:', error)
       } finally {
         if (isMounted) setIsLoading(false)
       }
@@ -227,7 +227,7 @@ export default function InvoiceDetailScreen() {
               showToast(t('common.success'), 'success')
               router.replace('/(tabs)/invoices')
             } catch (error) {
-              console.error('Failed to convert invoice to quote:', error)
+              if (__DEV__) console.warn('Failed to convert invoice to quote:', error)
             }
           },
         },
@@ -257,7 +257,7 @@ export default function InvoiceDetailScreen() {
               showToast(t('common.deleted'), 'success')
               router.back()
             } catch (error) {
-              console.error('Failed to delete invoice:', error)
+              if (__DEV__) console.warn('Failed to delete invoice:', error)
             }
           },
         },

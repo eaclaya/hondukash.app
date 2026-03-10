@@ -98,7 +98,7 @@ export function useAuth() {
 
       return true;
     } catch (error: any) {
-      console.error('[auth:login]', error);
+      if (__DEV__) console.warn('[auth:login]', error.response?.status, error.response?.data);
       const message =
         error.response?.data?.message ||
         error.response?.data?.errors?.email?.[0] ||

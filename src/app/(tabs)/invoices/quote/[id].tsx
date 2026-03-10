@@ -97,7 +97,7 @@ export default function QuoteDetailScreen() {
 
         if (isMounted) setItems(itemsWithNames)
       } catch (error) {
-        console.error('Failed to load quote:', error)
+        if (__DEV__) console.warn('Failed to load quote:', error)
       } finally {
         if (isMounted) setIsLoading(false)
       }
@@ -131,7 +131,7 @@ export default function QuoteDetailScreen() {
               showToast(t('common.deleted'), 'success')
               router.back()
             } catch (error) {
-              console.error('Failed to delete quote:', error)
+              if (__DEV__) console.warn('Failed to delete quote:', error)
             }
           },
         },
