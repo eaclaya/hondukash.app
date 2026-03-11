@@ -846,10 +846,40 @@ function ConfirmStep({ onSave, onCancel, isSaving }: { onSave: () => void; onCan
   const { colors } = useTheme();
   const s = useMemo(() => createStyles(colors), [colors]);
   const { canInvoice, canQuote } = useFeatureAccess();
+  const paymentsCfg = useConfigStore((st) => st.config?.payments);
+  const showPaymentSection = draft.paymentType === 'cash' && draft.documentType === 'invoice' && paymentsCfg && paymentsCfg.methods.length > 0;
+  const [methodPickerVisible, setMethodPickerVisible] = useState(false);
+  const [accountPickerVisible, setAccountPickerVisible] = useState(false);
+
+  // Auto-select defaults when payment section becomes visible
+  useEffect(() => {
+    if (!showPaymentSection || !paymentsCfg) return;
+    if (!draft.paymentMethod && paymentsCfg.methods.length > 0) {
+      draft.setPaymentMethod(paymentsCfg.methods[0].value);
+    }
+  }, [showPaymentSection]);
+
+  // Auto-select account based on payment method
+  useEffect(() => {
+    if (!showPaymentSection || !paymentsCfg || !draft.paymentMethod) return;
+    const isCash = draft.paymentMethod === 'cash';
+    const isBank = draft.paymentMethod === 'bank_transfer';
+    const autoAccount = paymentsCfg.accounts.find((a) =>
+      isCash ? a.is_cash_account : isBank ? a.is_bank_account : false
+    );
+    if (autoAccount) {
+      draft.setPaymentAccountId(autoAccount.id);
+    } else if (!draft.paymentAccountId && paymentsCfg.accounts.length > 0) {
+      draft.setPaymentAccountId(paymentsCfg.accounts[0].id);
+    }
+  }, [draft.paymentMethod, showPaymentSection]);
+
+  const selectedMethodLabel = paymentsCfg?.methods.find((m) => m.value === draft.paymentMethod)?.label;
+  const selectedAccountLabel = paymentsCfg?.accounts.find((a) => a.id === draft.paymentAccountId)?.label;
 
   return (
-    <ScrollView style={s.stepContainer} contentContainerStyle={s.confirmContent}>
-      <Text style={s.stepTitle}>{t('createInvoice.confirmInvoice')}</Text>
+    <ScrollView style={s.stepContainer} contentContainerStyle={s.confirmContent} keyboardShouldPersistTaps="handled">
+      <Text style={s.stepTitle}>{draft.documentType === 'quote' ? t('createInvoice.confirmQuote') : t('createInvoice.confirmInvoice')}</Text>
 
       {/* Document Type Toggle — only show if not editing and both features enabled */}
       {!draft.editingInvoiceId && canInvoice && canQuote && (
@@ -904,6 +934,58 @@ function ConfirmStep({ onSave, onCancel, isSaving }: { onSave: () => void; onCan
         )}
       </View>
 
+      {/* Payment Method & Account (cash invoices only) */}
+      {showPaymentSection && paymentsCfg && (
+        <View style={s.paymentSection}>
+          <View style={s.reviewSection}>
+            <Text style={s.reviewLabel}>{t('createInvoice.paymentMethod')}</Text>
+            <TouchableOpacity style={s.selectField} onPress={() => setMethodPickerVisible(true)} activeOpacity={0.7} accessibilityRole="button">
+              <Text style={[s.selectFieldText, !selectedMethodLabel && s.selectFieldPlaceholder]}>
+                {selectedMethodLabel || t('createInvoice.paymentMethod')}
+              </Text>
+              <Text style={s.selectFieldArrow}>{'\u25BE'}</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={s.reviewSection}>
+            <Text style={s.reviewLabel}>{t('createInvoice.paymentAccount')}</Text>
+            <TouchableOpacity style={s.selectField} onPress={() => setAccountPickerVisible(true)} activeOpacity={0.7} accessibilityRole="button">
+              <Text style={[s.selectFieldText, !selectedAccountLabel && s.selectFieldPlaceholder]}>
+                {selectedAccountLabel || t('createInvoice.paymentAccount')}
+              </Text>
+              <Text style={s.selectFieldArrow}>{'\u25BE'}</Text>
+            </TouchableOpacity>
+          </View>
+
+          {draft.paymentMethod && draft.paymentMethod !== 'cash' && (
+            <View style={s.reviewSection}>
+              <Text style={s.reviewLabel}>{t('createInvoice.referenceNumber')}</Text>
+              <TextInput
+                style={s.input}
+                placeholder={t('createInvoice.referencePlaceholder')}
+                placeholderTextColor={colors.placeholder}
+                value={draft.referenceNumber || ''}
+                onChangeText={(text) => draft.setReferenceNumber(text || null)}
+                accessibilityLabel={t('createInvoice.referenceNumber')}
+              />
+            </View>
+          )}
+
+          {draft.paymentMethod === 'cash' && (
+            <View style={s.reviewSection}>
+              <Text style={s.reviewLabel}>{t('createInvoice.cashTendered')}</Text>
+              <TextInput
+                style={s.input}
+                value={draft.cashTendered > 0 ? String(draft.cashTendered) : ''}
+                onChangeText={(text) => draft.setCashTendered(parseFloat(text) || 0)}
+                keyboardType="numeric"
+                accessibilityLabel={t('createInvoice.cashTendered')}
+              />
+            </View>
+          )}
+        </View>
+      )}
+
       <View style={s.totalsCard}>
         <View style={s.totalLine}>
           <Text style={s.totalLineLabel}>{t('invoices.subtotal')}</Text>
@@ -944,6 +1026,72 @@ function ConfirmStep({ onSave, onCancel, isSaving }: { onSave: () => void; onCan
           <Text style={s.confirmCancelBtnText}>{t('common.cancel')}</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Payment Method Picker Modal */}
+      <Modal visible={methodPickerVisible} transparent animationType="fade" onRequestClose={() => setMethodPickerVisible(false)}>
+        <View style={s.modalOverlay}>
+          <View style={s.pickerModalContent}>
+            <Text style={s.modalTitle}>{t('createInvoice.paymentMethod')}</Text>
+            <FlatList
+              data={paymentsCfg?.methods ?? []}
+              keyExtractor={(item) => item.value}
+              style={s.pickerList}
+              renderItem={({ item }) => {
+                const selected = draft.paymentMethod === item.value;
+                return (
+                  <TouchableOpacity
+                    style={[s.pickerItem, selected && s.pickerItemSelected]}
+                    onPress={() => {
+                      draft.setPaymentMethod(item.value);
+                      setMethodPickerVisible(false);
+                    }}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[s.pickerItemText, selected && s.pickerItemTextSelected]}>{item.label}</Text>
+                    {selected && <Text style={s.pickerCheck}>{'\u2713'}</Text>}
+                  </TouchableOpacity>
+                );
+              }}
+            />
+            <TouchableOpacity style={s.pickerCancelBtn} onPress={() => setMethodPickerVisible(false)}>
+              <Text style={s.modalCancelText}>{t('common.cancel')}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Payment Account Picker Modal */}
+      <Modal visible={accountPickerVisible} transparent animationType="fade" onRequestClose={() => setAccountPickerVisible(false)}>
+        <View style={s.modalOverlay}>
+          <View style={s.pickerModalContent}>
+            <Text style={s.modalTitle}>{t('createInvoice.paymentAccount')}</Text>
+            <FlatList
+              data={paymentsCfg?.accounts ?? []}
+              keyExtractor={(item) => item.id}
+              style={s.pickerList}
+              renderItem={({ item }) => {
+                const selected = draft.paymentAccountId === item.id;
+                return (
+                  <TouchableOpacity
+                    style={[s.pickerItem, selected && s.pickerItemSelected]}
+                    onPress={() => {
+                      draft.setPaymentAccountId(item.id);
+                      setAccountPickerVisible(false);
+                    }}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[s.pickerItemText, selected && s.pickerItemTextSelected]}>{item.label}</Text>
+                    {selected && <Text style={s.pickerCheck}>{'\u2713'}</Text>}
+                  </TouchableOpacity>
+                );
+              }}
+            />
+            <TouchableOpacity style={s.pickerCancelBtn} onPress={() => setAccountPickerVisible(false)}>
+              <Text style={s.modalCancelText}>{t('common.cancel')}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -981,6 +1129,17 @@ export default function CreateInvoiceScreen() {
       await database.write(async () => {
         if (editingId) {
           // Edit mode: update existing invoice
+          const editPaymentData = draft.paymentType === 'cash' && draft.paymentMethod && draft.paymentAccountId
+            ? JSON.stringify({
+                method: draft.paymentMethod,
+                account_id: draft.paymentAccountId,
+                amount: draft.total,
+                payment_date: toISODate(),
+                reference_number: draft.referenceNumber || null,
+                cash_tendered: draft.cashTendered || 0,
+              })
+            : null;
+
           const existing = await database.get<Invoice>('invoices').find(editingId);
           await existing.update((inv: any) => {
             inv.clientId = draft.clientId;
@@ -995,6 +1154,7 @@ export default function CreateInvoiceScreen() {
             inv.salesmanId = draft.salesmanId;
             inv.isLocal = true;
             inv.syncErrorJson = null;
+            inv.paymentJson = editPaymentData;
           });
 
           // Delete old items and create new ones
@@ -1060,6 +1220,17 @@ export default function CreateInvoiceScreen() {
           const now = new Date();
           const draftNumber = `Borrador-${now.getFullYear()}-${String(now.getDate()).padStart(2, '0')}${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
 
+          const paymentData = draft.paymentType === 'cash' && draft.paymentMethod && draft.paymentAccountId
+            ? JSON.stringify({
+                method: draft.paymentMethod,
+                account_id: draft.paymentAccountId,
+                amount: draft.total,
+                payment_date: toISODate(),
+                reference_number: draft.referenceNumber || null,
+                cash_tendered: draft.cashTendered || 0,
+              })
+            : null;
+
           const invoice = await database.get<Invoice>('invoices').create((inv: any) => {
             inv.invoiceNumber = draftNumber;
             inv.clientId = draft.clientId;
@@ -1076,6 +1247,7 @@ export default function CreateInvoiceScreen() {
             inv.notes = draft.notes;
             inv.salesmanId = draft.salesmanId;
             inv.isLocal = true;
+            inv.paymentJson = paymentData;
           });
 
           for (const item of draft.items) {
@@ -1109,7 +1281,7 @@ export default function CreateInvoiceScreen() {
       router.replace('/(tabs)/invoices');
     } catch (error) {
       if (__DEV__) console.warn('Failed to save invoice:', error);
-      Alert.alert(t('common.error'), t('createInvoice.saveFailed'));
+      Alert.alert(t('common.error'), draft.documentType === 'quote' ? t('createInvoice.saveQuoteFailed') : t('createInvoice.saveFailed'));
     } finally {
       setIsSaving(false);
     }
@@ -1164,12 +1336,17 @@ export default function CreateInvoiceScreen() {
       <View style={styles.flex}>
         <Stack.Screen
           options={{
-            title: draft.editingInvoiceId ? t('invoices.editInvoice') : t('createInvoice.title'),
+            title: draft.editingInvoiceId
+              ? t('invoices.editInvoice')
+              : !canInvoice && canQuote
+                ? t('createInvoice.newQuoteTitle')
+                : t('createInvoice.title'),
             headerLeft: () => (
               <TouchableOpacity
                 onPress={() => {
                   if (draft.step > 0 || draft.items.length > 0) {
-                    Alert.alert(t('createInvoice.discardTitle'), t('createInvoice.discardMessage'), [
+                    const discardTitle = draft.documentType === 'quote' ? t('createInvoice.discardQuoteTitle') : t('createInvoice.discardTitle');
+                    Alert.alert(discardTitle, t('createInvoice.discardMessage'), [
                       { text: t('createInvoice.keepEditing'), style: 'cancel' },
                       {
                         text: t('common.discard'),
@@ -1972,6 +2149,82 @@ const createStyles = (c: Colors) =>
       fontWeight: '500',
       color: c.text
     },
+    paymentSection: {
+      marginBottom: 8
+    },
+    selectField: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: c.card,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: c.border,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      marginTop: 4
+    },
+    selectFieldText: {
+      fontSize: 15,
+      fontFamily: 'DMSans_500Medium',
+      fontWeight: '500',
+      color: c.text,
+      flex: 1
+    },
+    selectFieldPlaceholder: {
+      color: c.placeholder
+    },
+    selectFieldArrow: {
+      fontSize: 14,
+      color: c.textMuted,
+      marginLeft: 8
+    },
+    pickerModalContent: {
+      backgroundColor: c.card,
+      borderRadius: 22,
+      padding: 20,
+      width: '85%',
+      maxHeight: '60%'
+    },
+    pickerList: {
+      marginTop: 12,
+      marginBottom: 12
+    },
+    pickerItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingVertical: 14,
+      paddingHorizontal: 12,
+      borderRadius: 12,
+      marginBottom: 4
+    },
+    pickerItemSelected: {
+      backgroundColor: c.badge
+    },
+    pickerItemText: {
+      fontSize: 15,
+      fontFamily: 'DMSans_500Medium',
+      fontWeight: '500',
+      color: c.text,
+      flex: 1
+    },
+    pickerItemTextSelected: {
+      color: c.primary,
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600'
+    },
+    pickerCheck: {
+      fontSize: 16,
+      fontFamily: 'DMSans_700Bold',
+      fontWeight: '700',
+      color: c.primary,
+      marginLeft: 8
+    },
+    pickerCancelBtn: {
+      alignItems: 'center',
+      paddingVertical: 12
+    },
     confirmTotalRow: {
       borderBottomWidth: 0,
       marginTop: 4,
@@ -2010,7 +2263,8 @@ const createStyles = (c: Colors) =>
       backgroundColor: c.primary,
       borderRadius: 18,
       paddingVertical: 18,
-      alignItems: 'center'
+      alignItems: 'center',
+      marginTop: 16
     },
     saveButtonDisabled: {
       opacity: 0.5

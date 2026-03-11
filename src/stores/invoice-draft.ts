@@ -49,6 +49,12 @@ interface InvoiceDraftState {
   notes: string | null
   salesmanId: string | null
 
+  // Payment info (cash invoices only)
+  paymentMethod: string | null
+  paymentAccountId: string | null
+  referenceNumber: string | null
+  cashTendered: number
+
   // Computed
   subtotal: number
   taxAmount: number
@@ -68,6 +74,10 @@ interface InvoiceDraftState {
   setDueDate: (date: string | null) => void
   setNotes: (notes: string | null) => void
   setSalesmanId: (id: string | null) => void
+  setPaymentMethod: (method: string | null) => void
+  setPaymentAccountId: (id: string | null) => void
+  setReferenceNumber: (ref: string | null) => void
+  setCashTendered: (amount: number) => void
   recalculateTotals: () => void
   reset: () => void
 }
@@ -97,6 +107,10 @@ export const useInvoiceDraftStore = create<InvoiceDraftState>((set, get) => ({
   dueDate: null,
   notes: null,
   salesmanId: null,
+  paymentMethod: null,
+  paymentAccountId: null,
+  referenceNumber: null,
+  cashTendered: 0,
   subtotal: 0,
   taxAmount: 0,
   discountAmount: 0,
@@ -135,6 +149,10 @@ export const useInvoiceDraftStore = create<InvoiceDraftState>((set, get) => ({
   setDueDate: (dueDate) => set({ dueDate }),
   setNotes: (notes) => set({ notes }),
   setSalesmanId: (salesmanId) => set({ salesmanId }),
+  setPaymentMethod: (paymentMethod) => set({ paymentMethod }),
+  setPaymentAccountId: (paymentAccountId) => set({ paymentAccountId }),
+  setReferenceNumber: (referenceNumber) => set({ referenceNumber }),
+  setCashTendered: (cashTendered) => set({ cashTendered }),
 
   recalculateTotals: () => {
     const { items } = get()
@@ -154,6 +172,10 @@ export const useInvoiceDraftStore = create<InvoiceDraftState>((set, get) => ({
     dueDate: null,
     notes: null,
     salesmanId: null,
+    paymentMethod: null,
+    paymentAccountId: null,
+    referenceNumber: null,
+    cashTendered: 0,
     subtotal: 0,
     taxAmount: 0,
     discountAmount: 0,

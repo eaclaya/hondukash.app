@@ -243,7 +243,9 @@ export default function InvoicesScreen() {
     return (
       <View style={styles.emptyContainer}>
         <Text style={styles.emptyIcon}>{docType === 'invoices' ? 'F' : 'Q'}</Text>
-        <Text style={styles.emptyTitle}>{t('invoices.noInvoices')}</Text>
+        <Text style={styles.emptyTitle}>
+          {docType === 'quotes' ? t('invoices.noQuotes') : t('invoices.noInvoices')}
+        </Text>
         <Text style={styles.emptySubtitle}>
           {search.trim()
             ? t('invoices.noInvoicesSearch')
@@ -251,7 +253,9 @@ export default function InvoicesScreen() {
               ? t('invoices.noDrafts')
               : filter === 'error'
                 ? t('invoices.noErrors')
-                : t('invoices.noInvoicesHint')}
+                : docType === 'quotes'
+                  ? t('invoices.noQuotesHint')
+                  : t('invoices.noInvoicesHint')}
         </Text>
       </View>
     )
@@ -259,7 +263,7 @@ export default function InvoicesScreen() {
 
   return (
     <View style={styles.container}>
-      <Stack.Screen options={{ title: t('invoices.title'), headerRight: () => <SyncIndicator /> }} />
+      <Stack.Screen options={{ title: !canViewInvoices && canViewQuotes ? t('tabs.quotes') : t('invoices.title'), headerRight: () => <SyncIndicator /> }} />
 
       {/* Document Type Toggle — only show if both features enabled */}
       {canViewInvoices && canViewQuotes && (
@@ -320,7 +324,7 @@ export default function InvoicesScreen() {
           accessibilityState={{ selected: filter === 'draft' }}
         >
           <Text style={[styles.filterChipText, filter === 'draft' && styles.filterChipTextActive]}>
-            {t('status.draft')}
+            {t('status.local')}
           </Text>
         </TouchableOpacity>
         {docType === 'invoices' && (

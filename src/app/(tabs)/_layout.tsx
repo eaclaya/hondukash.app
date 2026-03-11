@@ -1,11 +1,13 @@
 import { useMemo } from 'react'
 import { Tabs } from 'expo-router'
-import { StyleSheet } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { HomeIcon, InvoicesIcon, ClientsIcon, ProductsIcon, SettingsIcon } from '@/components/TabIcons'
 import { useTranslation } from '@/i18n'
 import { useTheme } from '@/theme'
 import { useConfig } from '@/hooks/useConfig'
+import { useErrorIndicators } from '@/hooks/useErrorIndicators'
+import { useFeatureAccess } from '@/hooks/useFeatureAccess'
 import type { Colors } from '@/theme'
 
 export default function TabLayout() {
@@ -13,6 +15,9 @@ export default function TabLayout() {
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
   useConfig()
+  const { invoiceErrors } = useErrorIndicators()
+  const { canViewInvoices, canViewQuotes } = useFeatureAccess()
+  const invoicesTabTitle = !canViewInvoices && canViewQuotes ? t('tabs.quotes') : t('tabs.invoices')
   const styles = useMemo(() => createStyles(colors), [colors])
 
   return (
@@ -38,8 +43,13 @@ export default function TabLayout() {
       <Tabs.Screen
         name="invoices"
         options={{
-          title: t('tabs.invoices'),
-          tabBarIcon: ({ color, focused }) => <InvoicesIcon color={color} active={focused} />,
+          title: invoicesTabTitle,
+          tabBarIcon: ({ color, focused }) => (
+            <View>
+              <InvoicesIcon color={color} active={focused} />
+              {invoiceErrors > 0 && <View style={styles.errorDot} />}
+            </View>
+          ),
           headerShown: false,
         }}
       />
@@ -96,5 +106,14 @@ const createStyles = (c: Colors) =>
       fontSize: 18,
       color: c.text,
       letterSpacing: -0.72,
+    },
+    errorDot: {
+      position: 'absolute',
+      top: -2,
+      right: -4,
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: '#E53935',
     },
   })

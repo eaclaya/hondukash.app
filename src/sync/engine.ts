@@ -23,15 +23,26 @@ export async function forceFullResync(): Promise<void> {
 /**
  * Run a full sync cycle using WatermelonDB's synchronize().
  * Pull-then-push model: fetch server changes first, then push local changes.
- * Safe to call from multiple places — skips if already syncing.
+ * If a sync is already in progress, waits for it to finish then runs again.
  */
 export async function runSync(): Promise<void> {
   const syncStore = useSyncStore.getState();
   const authStore = useAuthStore.getState();
 
-  // Guard: skip if already syncing or not authenticated
-  if (syncStore.isSyncing) return;
   if (!authStore.isAuthenticated) return;
+
+  // If already syncing, wait for it to finish then run again
+  if (syncStore.isSyncing) {
+    await new Promise<void>((resolve) => {
+      const unsub = useSyncStore.subscribe((state) => {
+        if (!state.isSyncing) {
+          unsub();
+          resolve();
+        }
+      });
+    });
+    return runSync();
+  }
 
   if (!authStore.store?.id) {
     throw new Error('No store selected. Cannot sync.');
@@ -81,6 +92,9 @@ export async function runSync(): Promise<void> {
  * After a successful sync, mark all records with is_local=true as synced.
  * This is needed because sendCreatedAsUpdated causes new records to be sent
  * as "updated", so the server may not return success entries for them.
+ *
+ * Safety: only mark records that actually have a server_id — records without
+ * one were never accepted by the server and must stay local.
  */
 async function markLocalRecordsSynced(): Promise<void> {
   const tables = ['clients', 'invoices', 'quotes'] as const;
@@ -90,10 +104,12 @@ async function markLocalRecordsSynced(): Promise<void> {
     const staleRecords = await database.get(table).query(Q.where('is_local', true)).fetch();
 
     for (const record of staleRecords) {
+      const rec = record as any;
+      // Skip records without a server_id — they were never accepted by the server
+      if (!rec.serverId) continue;
       // Skip invoices that have sync errors — they need user attention
-      if (table === 'invoices' && (record as any).syncErrorJson) {
-        continue;
-      }
+      if (table === 'invoices' && rec.syncErrorJson) continue;
+
       updates.push(
         record.prepareUpdate((r: any) => {
           r.isLocal = false;

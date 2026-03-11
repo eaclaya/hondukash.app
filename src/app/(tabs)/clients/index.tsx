@@ -21,6 +21,7 @@ export default function ClientsScreen() {
   useEffect(() => { if (!isSyncing) setIsRefreshing(false); }, [isSyncing]);
   const [clients, setClients] = useState<Client[]>([]);
   const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<'all' | 'local'>('all');
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -38,17 +39,25 @@ export default function ClientsScreen() {
   }, []);
 
   const filteredClients = useMemo(() => {
-    if (!search.trim()) return clients;
+    let filtered = clients;
 
-    const query = search.toLowerCase();
-    return clients.filter(
-      (c) =>
-        c.name.toLowerCase().includes(query) ||
-        (c.phone && c.phone.toLowerCase().includes(query)) ||
-        (c.email && c.email.toLowerCase().includes(query)) ||
-        (c.taxId && c.taxId.toLowerCase().includes(query))
-    );
-  }, [clients, search]);
+    if (filter === 'local') {
+      filtered = filtered.filter((c) => c.isLocal);
+    }
+
+    if (search.trim()) {
+      const query = search.toLowerCase();
+      filtered = filtered.filter(
+        (c) =>
+          c.name.toLowerCase().includes(query) ||
+          (c.phone && c.phone.toLowerCase().includes(query)) ||
+          (c.email && c.email.toLowerCase().includes(query)) ||
+          (c.taxId && c.taxId.toLowerCase().includes(query))
+      );
+    }
+
+    return filtered;
+  }, [clients, search, filter]);
 
   const getTypeBadge = (type: string) => {
     switch (type) {
@@ -117,7 +126,7 @@ export default function ClientsScreen() {
       <View style={styles.emptyContainer}>
         <Text style={styles.emptyIcon}>C</Text>
         <Text style={styles.emptyTitle}>{t('clients.noClients')}</Text>
-        <Text style={styles.emptySubtitle}>{search.trim() ? t('clients.noClientsSearch') : t('clients.noClientsHint')}</Text>
+        <Text style={styles.emptySubtitle}>{search.trim() ? t('clients.noClientsSearch') : filter === 'local' ? t('clients.noClientsSearch') : t('clients.noClientsHint')}</Text>
       </View>
     );
   };
@@ -139,6 +148,30 @@ export default function ClientsScreen() {
           clearButtonMode="while-editing"
           accessibilityLabel={t('clients.searchPlaceholder')}
         />
+      </View>
+
+      {/* Filter Chips */}
+      <View style={styles.filterContainer}>
+        <TouchableOpacity
+          style={[styles.filterChip, filter === 'all' && styles.filterChipActive]}
+          onPress={() => setFilter('all')}
+          accessibilityRole="button"
+          accessibilityState={{ selected: filter === 'all' }}
+        >
+          <Text style={[styles.filterChipText, filter === 'all' && styles.filterChipTextActive]}>
+            {t('invoices.all')}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.filterChip, filter === 'local' && styles.filterChipActive]}
+          onPress={() => setFilter('local')}
+          accessibilityRole="button"
+          accessibilityState={{ selected: filter === 'local' }}
+        >
+          <Text style={[styles.filterChipText, filter === 'local' && styles.filterChipTextActive]}>
+            {t('status.local')}
+          </Text>
+        </TouchableOpacity>
       </View>
 
       {/* Client List */}
@@ -203,6 +236,34 @@ const createStyles = (c: Colors) =>
       color: c.text,
       borderWidth: 1,
       borderColor: c.border
+    },
+    filterContainer: {
+      flexDirection: 'row',
+      gap: 8,
+      paddingHorizontal: 28,
+      paddingVertical: 10,
+      backgroundColor: c.bg
+    },
+    filterChip: {
+      paddingHorizontal: 14,
+      paddingVertical: 6,
+      borderRadius: 20,
+      backgroundColor: c.bgSecondary,
+      borderWidth: 1,
+      borderColor: c.border
+    },
+    filterChipActive: {
+      backgroundColor: c.primary,
+      borderColor: c.primary
+    },
+    filterChipText: {
+      fontSize: 13,
+      fontFamily: 'DMSans_500Medium',
+      fontWeight: '500',
+      color: c.textSecondary
+    },
+    filterChipTextActive: {
+      color: c.primaryText
     },
     listContent: {
       paddingHorizontal: 28,

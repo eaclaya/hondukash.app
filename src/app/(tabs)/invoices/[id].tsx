@@ -181,6 +181,7 @@ export default function InvoiceDetailScreen() {
           text: t('invoices.convertToQuote'),
           onPress: async () => {
             try {
+              let newQuoteId: string | null = null
               await database.write(async () => {
                 const now = new Date()
                 const quoteNumber = `Cotización-${now.getFullYear()}-${String(now.getDate()).padStart(2, '0')}${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`
@@ -201,6 +202,7 @@ export default function InvoiceDetailScreen() {
                   q.metaJson = invoice.metaJson
                   q.isLocal = true
                 })
+                newQuoteId = quote.id
 
                 // Create quote items from invoice items
                 const invoiceItems = await invoice.items.fetch()
@@ -227,7 +229,12 @@ export default function InvoiceDetailScreen() {
               })
               showToast(t('common.success'), 'success')
               runSync().catch(() => {})
-              router.replace('/(tabs)/invoices')
+              // Navigate to the new quote detail
+              if (newQuoteId) {
+                router.replace(`/(tabs)/invoices/quote/${newQuoteId}`)
+              } else {
+                router.replace('/(tabs)/invoices')
+              }
             } catch (error) {
               if (__DEV__) console.warn('Failed to convert invoice to quote:', error)
             }
@@ -256,6 +263,7 @@ export default function InvoiceDetailScreen() {
                   ...allRecords.map((r: any) => r.prepareMarkAsDeleted()),
                 )
               })
+              useInvoiceDraftStore.getState().reset()
               showToast(t('common.deleted'), 'success')
               runSync().catch(() => {})
               router.back()

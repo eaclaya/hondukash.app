@@ -230,7 +230,9 @@ export default function HomeScreen() {
           onPress={() => router.push('/(tabs)/invoices/create')}
           activeOpacity={0.8}
         >
-          <Text style={styles.ctaButtonText}>+ {t('home.createNewInvoice')}</Text>
+          <Text style={styles.ctaButtonText}>
+            + {!canCreateInvoice && canCreateQuote ? t('home.createNewQuote') : t('home.createNewInvoice')}
+          </Text>
         </TouchableOpacity>
       )}
     </ScrollView>

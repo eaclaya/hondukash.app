@@ -42,6 +42,7 @@ const es = {
   tabs: {
     home: 'Inicio',
     invoices: 'Facturas',
+    quotes: 'Cotizaciones',
     clients: 'Clientes',
     products: 'Productos',
     settings: 'Ajustes'
@@ -100,6 +101,7 @@ const es = {
     syncNow: 'Sincronizar',
     quickActions: 'Acciones Rápidas',
     newInvoice: 'Nueva Factura',
+    newQuote: 'Nueva Cotización',
     newClient: 'Nuevo Cliente',
     products: 'Productos',
     invoices: 'Facturas',
@@ -112,13 +114,16 @@ const es = {
     paid: 'Pagadas',
     recentInvoices: 'Facturas Recientes',
     seeAll: 'Ver todo',
-    createNewInvoice: 'Crear Nueva Factura'
+    createNewInvoice: 'Crear Nueva Factura',
+    createNewQuote: 'Crear Nueva Cotización'
   },
 
   invoices: {
     title: 'Facturas',
     noInvoices: 'No hay facturas aún',
+    noQuotes: 'No hay cotizaciones aún',
     noInvoicesHint: 'Toque el botón + para crear su primera factura',
+    noQuotesHint: 'Toque el botón + para crear su primera cotización',
     noInvoicesSearch: 'Intente ajustar los términos de búsqueda',
     searchPlaceholder: 'Buscar por número de factura o cliente...',
     unknownClient: 'Cliente Desconocido',
@@ -314,6 +319,7 @@ const es = {
 
   createInvoice: {
     title: 'Nueva Factura',
+    newQuoteTitle: 'Nueva Cotización',
     stepClient: 'Cliente',
     stepProducts: 'Productos',
     stepReview: 'Revisar',
@@ -354,11 +360,20 @@ const es = {
     keepEditing: 'Seguir Editando',
     save: 'Guardar',
     saveFailed: 'Error al guardar la factura. Intente de nuevo.',
+    saveQuoteFailed: 'Error al guardar la cotización. Intente de nuevo.',
     clearDiscount: 'Quitar descuento',
     customDiscount: 'Otro',
     documentType: 'Tipo de Documento',
     invoiceType: 'Factura',
-    quoteType: 'Cotización'
+    quoteType: 'Cotización',
+    confirmQuote: 'Confirmar Cotización',
+    discardQuoteTitle: '¿Descartar Cotización?',
+    draftQuoteSaveNote: 'Esta cotización se guardará como borrador y se sincronizará con el servidor cuando esté conectado.',
+    paymentMethod: 'Método de Pago',
+    paymentAccount: 'Cuenta',
+    referenceNumber: 'Referencia # (opcional)',
+    cashTendered: 'Efectivo Recibido',
+    referencePlaceholder: 'Referencia de cheque o transferencia...'
   },
 
   time: {

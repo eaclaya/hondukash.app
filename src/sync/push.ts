@@ -184,7 +184,8 @@ function formatInvoiceForPush(invoice: any, allChanges: AnyChanges, clientIdMapp
     salesman_id: invoice.salesman_id,
     tags: invoice.tags_json ? JSON.parse(invoice.tags_json) : [],
     meta: invoice.meta_json ? JSON.parse(invoice.meta_json) : {},
-    items: invoiceItems
+    items: invoiceItems,
+    payment: invoice.payment_json ? JSON.parse(invoice.payment_json) : undefined,
   };
 }
 
@@ -301,6 +302,7 @@ export async function applyPushMappings(results: PushResults): Promise<void> {
             if (extra.invoice_number) inv.invoiceNumber = extra.invoice_number;
             inv.isLocal = false;
             inv.syncErrorJson = null;
+            inv.paymentJson = null;
           })
         );
       } catch (e) {}

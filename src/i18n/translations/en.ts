@@ -44,6 +44,7 @@ const en: Translations = {
   tabs: {
     home: 'Home',
     invoices: 'Invoices',
+    quotes: 'Quotes',
     clients: 'Clients',
     products: 'Products',
     settings: 'Settings'
@@ -102,6 +103,7 @@ const en: Translations = {
     syncNow: 'Sync Now',
     quickActions: 'Quick Actions',
     newInvoice: 'New Invoice',
+    newQuote: 'New Quote',
     newClient: 'New Client',
     products: 'Products',
     invoices: 'Invoices',
@@ -115,12 +117,15 @@ const en: Translations = {
     recentInvoices: 'Recent Invoices',
     seeAll: 'See all',
     createNewInvoice: 'Create New Invoice',
+    createNewQuote: 'Create New Quote',
   },
 
   invoices: {
     title: 'Invoices',
     noInvoices: 'No invoices yet',
+    noQuotes: 'No quotes yet',
     noInvoicesHint: 'Tap the + button to create your first invoice',
+    noQuotesHint: 'Tap the + button to create your first quote',
     noInvoicesSearch: 'Try adjusting your search terms',
     searchPlaceholder: 'Search by invoice number or client...',
     unknownClient: 'Unknown Client',
@@ -355,12 +360,22 @@ const en: Translations = {
     discardMessage: 'Any unsaved changes will be lost.',
     keepEditing: 'Keep Editing',
     saveFailed: 'Failed to save invoice. Please try again.',
+    saveQuoteFailed: 'Failed to save quote. Please try again.',
     add: 'Add',
     clearDiscount: 'Clear discount',
     customDiscount: 'Custom',
     documentType: 'Document Type',
     invoiceType: 'Invoice',
-    quoteType: 'Quote'
+    quoteType: 'Quote',
+    newQuoteTitle: 'New Quote',
+    confirmQuote: 'Confirm Quote',
+    discardQuoteTitle: 'Discard Quote?',
+    draftQuoteSaveNote: 'This quote will be saved as a draft and synced to the server when connected.',
+    paymentMethod: 'Payment Method',
+    paymentAccount: 'Account',
+    referenceNumber: 'Reference # (optional)',
+    cashTendered: 'Cash Tendered',
+    referencePlaceholder: 'Check or transfer reference...'
   },
 
   time: {

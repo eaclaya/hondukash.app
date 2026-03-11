@@ -20,18 +20,13 @@ export function useSync() {
 
   // Stable sync function — reads store state at call time, not render time.
   // This prevents cascading re-renders when sync status changes.
+  // runSync() handles deduplication internally (waits for in-progress sync).
   const sync = useCallback(async () => {
-    const syncState = useSyncStore.getState();
     const authState = useAuthStore.getState();
-
-    if (syncState.isSyncing) {
-      return;
-    }
-    if (!authState.isAuthenticated) {
-      return;
-    }
+    if (!authState.isAuthenticated) return;
 
     try {
+      const syncState = useSyncStore.getState();
       if (!syncState.lastSyncAt) {
         await runBootstrapSync();
       } else {

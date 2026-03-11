@@ -5,6 +5,7 @@ import { login as apiLogin, logout as apiLogout, qrLogin as apiQrLogin } from '@
 import { getConfig } from '@/api/config';
 import { setTenantDomain, setAuthToken, clearCredentials } from '@/api/client';
 import { useSyncStore } from '@/stores/sync';
+import { database } from '@/db';
 import { useTranslation } from '@/i18n';
 import { Platform } from 'react-native';
 import type { QRLoginData } from '@/shared/types';
@@ -117,6 +118,7 @@ export function useAuth() {
     } catch {
       // Ignore network errors on logout
     } finally {
+      await database.write(() => database.unsafeResetDatabase());
       await clearCredentials();
       auth.clearAuth();
       configStore.clearConfig();

@@ -79,6 +79,25 @@ export interface AppConfigUser {
   permissions: string[]
 }
 
+export interface PaymentMethod {
+  value: string
+  label: string
+}
+
+export interface PaymentAccount {
+  id: string
+  code: string
+  name: string
+  label: string
+  is_cash_account: boolean
+  is_bank_account: boolean
+}
+
+export interface AppConfigPayments {
+  methods: PaymentMethod[]
+  accounts: PaymentAccount[]
+}
+
 export interface AppConfig {
   accounting: AppConfigAccounting
   features: AppConfigFeatures
@@ -86,6 +105,7 @@ export interface AppConfig {
   clients: AppConfigClients
   salesman: AppConfigSalesman
   user: AppConfigUser
+  payments?: AppConfigPayments
 }
 
 // ── Sync types ─────────────────────────────────────────────
