@@ -383,6 +383,11 @@ const es = {
     minutesAgo: 'hace {count}m',
     hoursAgo: 'hace {count}h',
     daysAgo: 'hace {count}d'
+  },
+
+  sync: {
+    initialSync: 'Configurando tus datos',
+    initialSyncHint: 'Esto puede tomar un momento. Tus datos se están descargando.'
   }
 } as const;
 

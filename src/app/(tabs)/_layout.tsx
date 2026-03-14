@@ -1,13 +1,16 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Tabs } from 'expo-router'
 import { StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { HomeIcon, InvoicesIcon, ClientsIcon, ProductsIcon, SettingsIcon } from '@/components/TabIcons'
+import InitialSyncOverlay from '@/components/InitialSyncOverlay'
 import { useTranslation } from '@/i18n'
 import { useTheme } from '@/theme'
 import { useConfig } from '@/hooks/useConfig'
 import { useErrorIndicators } from '@/hooks/useErrorIndicators'
 import { useFeatureAccess } from '@/hooks/useFeatureAccess'
+import { useSync } from '@/hooks/useSync'
+import { useSyncStore } from '@/stores/sync'
 import type { Colors } from '@/theme'
 
 export default function TabLayout() {
@@ -19,6 +22,23 @@ export default function TabLayout() {
   const { canViewInvoices, canViewQuotes } = useFeatureAccess()
   const invoicesTabTitle = !canViewInvoices && canViewQuotes ? t('tabs.quotes') : t('tabs.invoices')
   const styles = useMemo(() => createStyles(colors), [colors])
+
+  const { sync } = useSync()
+  const isSyncing = useSyncStore((s) => s.isSyncing)
+  const lastSyncAt = useSyncStore((s) => s.lastSyncAt)
+  const isInitialSync = lastSyncAt === null
+
+  // Auto-trigger initial sync when the tabs mount for the first time
+  useEffect(() => {
+    if (isInitialSync && !isSyncing) {
+      sync()
+    }
+  }, [])
+
+  // Show full-screen sync progress until the first sync completes
+  if (isInitialSync) {
+    return <InitialSyncOverlay />
+  }
 
   return (
     <Tabs

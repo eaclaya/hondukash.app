@@ -385,6 +385,11 @@ const en: Translations = {
     minutesAgo: '{count}m ago',
     hoursAgo: '{count}h ago',
     daysAgo: '{count}d ago'
+  },
+
+  sync: {
+    initialSync: 'Setting up your data',
+    initialSyncHint: 'This may take a moment. Your data is being downloaded.'
   }
 };
 

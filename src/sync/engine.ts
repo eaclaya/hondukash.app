@@ -24,7 +24,7 @@ export async function forceFullResync(): Promise<void> {
 /**
  * Run a full sync cycle using WatermelonDB's synchronize().
  * Pull-then-push model: fetch server changes first, then push local changes.
- * If a sync is already in progress, waits for it to finish then runs again.
+ * If a sync is already in progress, returns immediately (no re-queuing).
  */
 export async function runSync(): Promise<void> {
   const syncStore = useSyncStore.getState();
@@ -32,18 +32,8 @@ export async function runSync(): Promise<void> {
 
   if (!authStore.isAuthenticated) return;
 
-  // If already syncing, wait for it to finish then run again
-  if (syncStore.isSyncing) {
-    await new Promise<void>((resolve) => {
-      const unsub = useSyncStore.subscribe((state) => {
-        if (!state.isSyncing) {
-          unsub();
-          resolve();
-        }
-      });
-    });
-    return runSync();
-  }
+  // If already syncing, skip — don't wait and re-queue, which causes chain syncs
+  if (syncStore.isSyncing) return;
 
   if (!authStore.store?.id) {
     throw new Error('No store selected. Cannot sync.');
@@ -140,6 +130,7 @@ async function markLocalRecordsSynced(): Promise<void> {
 
 /**
  * Run the initial bootstrap sync (full data download).
+ * If a sync is already in progress, returns immediately.
  */
 export async function runBootstrapSync(): Promise<void> {
   const syncStore = useSyncStore.getState();
@@ -148,6 +139,9 @@ export async function runBootstrapSync(): Promise<void> {
   if (!authStore.store?.id) {
     throw new Error('No store selected. Cannot bootstrap.');
   }
+
+  // Guard against concurrent bootstrap calls from multiple useSync() instances
+  if (syncStore.isSyncing) return;
 
   const storeId = authStore.store.id;
 
