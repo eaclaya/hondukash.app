@@ -133,6 +133,11 @@ export default function InvoiceDetailScreen() {
 
     draftStore.setClient(invoice.clientId, clientName, clientPriceListId, clientSalesmanId)
 
+    // Restore invoice-level price list
+    if (invoice.priceListId) {
+      draftStore.setInvoicePriceList(invoice.priceListId)
+    }
+
     // Load items into draft
     for (const item of items) {
       draftStore.addItem({
@@ -154,6 +159,10 @@ export default function InvoiceDetailScreen() {
         manualDiscountType: item.manualDiscountType as 'percentage' | 'fixed' | null,
         manualDiscountValue: item.manualDiscountValue,
         total: item.total,
+        priceListId: item.priceListId ?? null,
+        sourcePriceListId: null,
+        hasListPrice: item.baseUnitPrice !== item.unitPrice,
+        appliedRulesJson: item.appliedRulesJson ?? null,
       })
     }
 

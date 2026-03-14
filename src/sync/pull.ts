@@ -197,11 +197,13 @@ function sanitizeRecord(record: any, table: string): any {
     sanitized.manual_discount_type = sanitized.manual_discount_type ?? null;
     sanitized.manual_discount_value = sanitized.manual_discount_value ?? 0;
     sanitized.applied_rules_json = sanitized.applied_rules_json ?? null;
+    sanitized.price_list_id = sanitized.price_list_id ?? null;
   }
 
-  // Provide default for invoices salesman_id
+  // Provide defaults for invoices
   if (table === 'invoices') {
     sanitized.salesman_id = sanitized.salesman_id ?? null;
+    sanitized.price_list_id = sanitized.price_list_id ?? null;
   }
 
   // Remap and normalize created_at/updated_at → server_created_at/server_updated_at

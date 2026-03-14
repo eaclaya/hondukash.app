@@ -330,6 +330,8 @@ const en: Translations = {
     searchClients: 'Search clients...',
     selected: 'Selected: {name}',
     noClientsFound: 'No clients found',
+    selectPriceList: 'Select Price List',
+    clearPriceList: 'Clear Price List (Detail)',
     addProducts: 'Add Products',
     itemsAdded: '{count} item(s) added',
     searchProducts: 'Search products...',

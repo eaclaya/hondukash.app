@@ -186,6 +186,7 @@ function formatInvoiceForPush(invoice: any, allChanges: AnyChanges, clientIdMapp
     meta: invoice.meta_json ? JSON.parse(invoice.meta_json) : {},
     items: invoiceItems,
     payment: invoice.payment_json ? JSON.parse(invoice.payment_json) : undefined,
+    price_list_id: invoice.price_list_id || null,
   };
 }
 
@@ -206,7 +207,8 @@ function formatInvoiceItemForPush(item: any): any {
     tax_rate_type: item.tax_rate_type,
     manual_discount_type: item.manual_discount_type,
     manual_discount_value: item.manual_discount_value,
-    applied_rules_json: item.applied_rules_json
+    applied_rules_json: item.applied_rules_json,
+    price_list_id: item.price_list_id || null,
   };
 }
 

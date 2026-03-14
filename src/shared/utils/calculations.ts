@@ -4,6 +4,20 @@
  * rounded to 2dp on final output.
  */
 
+import type { PricingRuleConfig, PricingConditionGroup, PricingCondition } from '@/shared/types'
+
+// ── Rounding helpers ──────────────────────────────────────
+
+function round4(n: number): number {
+  return Math.round(n * 10000) / 10000
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100
+}
+
+// ── Tax & line calculations ───────────────────────────────
+
 /**
  * Calculate tax amount for a line item.
  * For percentage: tax = (quantity * unitPrice - discountAmount) * (taxRateValue / 100)
@@ -17,10 +31,10 @@ export function calculateTaxAmount(
   taxRateType: 'percentage' | 'fixed'
 ): number {
   if (taxRateType === 'fixed') {
-    return Math.round(taxRateValue * quantity * 10000) / 10000
+    return round4(taxRateValue * quantity)
   }
   const taxableAmount = quantity * unitPrice - discountAmount
-  return Math.round(taxableAmount * (taxRateValue / 100) * 10000) / 10000
+  return round4(taxableAmount * (taxRateValue / 100))
 }
 
 /**
@@ -33,7 +47,7 @@ export function calculateLineTotal(
   taxAmount: number
 ): number {
   const subtotal = quantity * unitPrice - discountAmount
-  return Math.round((subtotal + taxAmount) * 100) / 100
+  return round2(subtotal + taxAmount)
 }
 
 /**
@@ -61,10 +75,10 @@ export function calculateSummary(
   }
 
   return {
-    subtotal: Math.round(subtotal * 100) / 100,
-    taxAmount: Math.round(taxAmount * 100) / 100,
-    discountAmount: Math.round(discountAmount * 100) / 100,
-    total: Math.round(total * 100) / 100,
+    subtotal: round2(subtotal),
+    taxAmount: round2(taxAmount),
+    discountAmount: round2(discountAmount),
+    total: round2(total),
   }
 }
 
@@ -83,53 +97,413 @@ export function calculateDiscountAmount(
 
   if (discountType === 'percentage') {
     const lineSubtotal = quantity * unitPrice
-    return Math.round(lineSubtotal * (discountValue / 100) * 10000) / 10000
+    return round4(lineSubtotal * (discountValue / 100))
   }
 
   // fixed
-  return Math.round(discountValue * 10000) / 10000
+  return round4(discountValue)
+}
+
+// ── Price List Resolution ─────────────────────────────────
+
+export interface PriceListInfo {
+  id: string
+  discount_type: 'percentage' | 'fixed'
+  default_discount: number
+  is_default: boolean
+}
+
+export interface PriceListProductInfo {
+  price_list_id: string
+  product_id: string
+  store_id: string | null
+  price: number
 }
 
 /**
- * Check if discount should be disabled for an item based on price list interaction.
- * If discount applies_to is 'no_price_list' and item has a price list price, disable.
+ * Apply a price list's default discount to a base price.
+ * Returns null if the price list has no default discount configured.
  */
-export function isDiscountDisabled(
-  hasPriceListPrice: boolean,
-  discountAppliesTo: 'all' | 'no_price_list' | 'none'
-): boolean {
-  if (discountAppliesTo === 'none') return true
-  if (discountAppliesTo === 'no_price_list' && hasPriceListPrice) return true
-  return false
+function applyDefaultDiscount(
+  priceList: PriceListInfo,
+  basePrice: number
+): number | null {
+  const discount = priceList.default_discount
+  if (discount <= 0) return null
+
+  if (priceList.discount_type === 'percentage') {
+    return round4(basePrice * (1 - discount / 100))
+  }
+  // Fixed discount
+  return round4(Math.max(basePrice - discount, 0))
 }
 
 /**
- * Resolve the effective product price using a 4-level waterfall:
- * 1. Price list product price (client's price list + store)
- * 2. Product store price (store-specific price)
- * 3. Product base price (catalog price)
- * 4. Zero (fallback)
+ * Resolve a product's price from a specific price list.
+ * Uses a 3-step waterfall:
+ *   1. Store-specific override (price_list_products with matching store_id)
+ *   2. Global override (price_list_products with null/empty store_id)
+ *   3. Default discount applied to base_price
+ */
+export function resolvePriceListPrice(
+  priceListId: string,
+  productId: string,
+  basePrice: number,
+  storeId: string,
+  priceLists: PriceListInfo[],
+  priceListProducts: PriceListProductInfo[]
+): number | null {
+  const priceList = priceLists.find((pl) => pl.id === priceListId)
+  if (!priceList) return null
+
+  // Step 1: Store-specific override
+  const storeOverride = priceListProducts.find(
+    (plp) =>
+      plp.price_list_id === priceListId &&
+      plp.product_id === productId &&
+      plp.store_id === storeId
+  )
+  if (storeOverride) return storeOverride.price
+
+  // Step 2: Global override (store_id is null or empty)
+  const globalOverride = priceListProducts.find(
+    (plp) =>
+      plp.price_list_id === priceListId &&
+      plp.product_id === productId &&
+      (!plp.store_id || plp.store_id === '')
+  )
+  if (globalOverride) return globalOverride.price
+
+  // Step 3: Apply default discount to base_price
+  return applyDefaultDiscount(priceList, basePrice)
+}
+
+// ── Layer Price Resolution ────────────────────────────────
+
+export interface ResolvedPrice {
+  unitPrice: number
+  priceListPrice: number | null
+  hasListPrice: boolean
+  sourcePriceListId: string | null
+}
+
+export interface PricingLayerConfig {
+  invoice_layer_enabled: boolean
+  line_item_layer_enabled: boolean
+}
+
+/**
+ * Resolve the effective unit price using the priority cascade:
+ *
+ *   Layer 3: Line Item Price List (per-item override)
+ *   Layer 2: Invoice Price List (invoice-level override)
+ *   Layer 1: Client Price List (from client.price_list_id)
+ *   Default: Default Price List (is_default = true)
+ *   Store:   Store Price (product_store.price)
+ *   Base:    Product Base Price (product.base_price)
+ *
+ * "Detalle" behavior: when invoicePriceListId is explicitly null (cleared),
+ * Layer 1 (client PL) is also skipped. We distinguish "not set" from "cleared"
+ * via the `invoicePriceListCleared` flag.
+ */
+export function resolvePrice(
+  basePrice: number,
+  productId: string,
+  storeId: string,
+  storePrice: number | null,
+  invoicePriceListId: string | null,
+  itemPriceListId: string | null,
+  clientPriceListId: string | null,
+  layerConfig: PricingLayerConfig,
+  priceLists: PriceListInfo[],
+  priceListProducts: PriceListProductInfo[],
+  invoicePriceListCleared?: boolean
+): ResolvedPrice {
+  const resolved: ResolvedPrice = {
+    unitPrice: basePrice,
+    priceListPrice: null,
+    hasListPrice: false,
+    sourcePriceListId: null,
+  }
+
+  // --- Layer 3: Line Item Price List ---
+  if (layerConfig.line_item_layer_enabled && itemPriceListId) {
+    const price = resolvePriceListPrice(
+      itemPriceListId, productId, basePrice, storeId, priceLists, priceListProducts
+    )
+    if (price !== null) {
+      return { unitPrice: price, priceListPrice: price, hasListPrice: true, sourcePriceListId: itemPriceListId }
+    }
+  }
+
+  // --- Layer 2: Invoice Price List ---
+  if (layerConfig.invoice_layer_enabled && invoicePriceListId) {
+    const price = resolvePriceListPrice(
+      invoicePriceListId, productId, basePrice, storeId, priceLists, priceListProducts
+    )
+    if (price !== null) {
+      return { unitPrice: price, priceListPrice: price, hasListPrice: true, sourcePriceListId: invoicePriceListId }
+    }
+  }
+
+  // --- Layer 1: Client Price List ---
+  // Skip if "Detalle" behavior: invoice price list was explicitly cleared
+  if (clientPriceListId && !invoicePriceListCleared) {
+    const price = resolvePriceListPrice(
+      clientPriceListId, productId, basePrice, storeId, priceLists, priceListProducts
+    )
+    if (price !== null) {
+      return { unitPrice: price, priceListPrice: price, hasListPrice: true, sourcePriceListId: clientPriceListId }
+    }
+  }
+
+  // --- Default Price List ---
+  const defaultPL = priceLists.find((pl) => pl.is_default)
+  if (defaultPL) {
+    const price = resolvePriceListPrice(
+      defaultPL.id, productId, basePrice, storeId, priceLists, priceListProducts
+    )
+    if (price !== null) {
+      return { unitPrice: price, priceListPrice: price, hasListPrice: true, sourcePriceListId: defaultPL.id }
+    }
+  }
+
+  // --- Store Price ---
+  if (storePrice !== null && storePrice > 0) {
+    resolved.unitPrice = storePrice
+  }
+
+  // --- Fallback: base_price (already set) ---
+  return resolved
+}
+
+// ── Legacy resolveProductPrice (backward compat) ──────────
+
+/**
+ * @deprecated Use resolvePrice() for full layer support.
+ * Simple 4-level waterfall for contexts that don't need the full layer system.
  */
 export function resolveProductPrice(
   product: { base_price: number },
   productStore: { price: number | null } | null,
   priceListProduct: { price: number } | null
 ): { price: number; fromPriceList: boolean } {
-  // Level 1: Price list product price
   if (priceListProduct && priceListProduct.price > 0) {
     return { price: priceListProduct.price, fromPriceList: true }
   }
-
-  // Level 2: Product store price
   if (productStore && productStore.price !== null && productStore.price > 0) {
     return { price: productStore.price, fromPriceList: false }
   }
-
-  // Level 3: Product base price
   if (product.base_price > 0) {
     return { price: product.base_price, fromPriceList: false }
   }
-
-  // Level 4: Fallback
   return { price: 0, fromPriceList: false }
+}
+
+// ── Pricing Rules Engine ──────────────────────────────────
+
+export interface AppliedRule {
+  ruleId: string
+  ruleName: string
+  ruleType: string
+  value: number
+  discountAmount: number
+  discountPercentage: number
+}
+
+function isRuleValidNow(rule: PricingRuleConfig): boolean {
+  const now = new Date()
+  if (rule.valid_from && new Date(rule.valid_from) > now) return false
+  if (rule.valid_to && new Date(rule.valid_to) < now) return false
+  return true
+}
+
+function applyRuleToPrice(rule: PricingRuleConfig, price: number): number {
+  switch (rule.rule_type) {
+    case 'discount_percent':
+      return price * (1 - rule.value / 100)
+    case 'discount_fixed':
+      return Math.max(0, price - rule.value)
+    case 'special_price':
+      return Math.max(0, price * (1 - rule.value / 100))
+    default:
+      return price
+  }
+}
+
+function getNestedValue(obj: Record<string, any>, path: string): any {
+  return path.split('.').reduce((acc, key) => acc?.[key], obj)
+}
+
+function evaluateSingleCondition(
+  condition: PricingCondition,
+  context: Record<string, any>
+): boolean {
+  const contextValue = getNestedValue(context, condition.field)
+  const { operator, value } = condition
+
+  // Handle array context values (e.g., tags)
+  if (Array.isArray(contextValue)) {
+    const haystack = contextValue.map(String)
+
+    if (operator === 'in' || operator === 'not_in') {
+      const needles = Array.isArray(value) ? value.map(String) : [String(value)]
+      const hasMatch = needles.some((n: string) => haystack.includes(n))
+      return operator === 'in' ? hasMatch : !hasMatch
+    }
+
+    const needle = Array.isArray(value) ? String(value[0]) : String(value)
+    const exists = haystack.includes(needle)
+
+    switch (operator) {
+      case 'equals': case '=': case 'contains': return exists
+      case 'not_equals': case '!=': case 'not_contains': return !exists
+      default: return false
+    }
+  }
+
+  // Handle scalar context values
+  switch (operator) {
+    case 'equals': case '=': return contextValue == value
+    case 'not_equals': case '!=': return contextValue != value
+    case 'greater_than': case '>': return Number(contextValue) > Number(value)
+    case 'greater_than_or_equal': case '>=': return Number(contextValue) >= Number(value)
+    case 'less_than': case '<': return Number(contextValue) < Number(value)
+    case 'less_than_or_equal': case '<=': return Number(contextValue) <= Number(value)
+    case 'contains': return typeof contextValue === 'string' && contextValue.includes(String(value))
+    case 'not_contains': return typeof contextValue === 'string' && !contextValue.includes(String(value))
+    case 'in': return Array.isArray(value) && value.includes(contextValue)
+    case 'not_in': return Array.isArray(value) && !value.includes(contextValue)
+    default: return false
+  }
+}
+
+function evaluateConditions(
+  conditions: PricingConditionGroup | null,
+  context: Record<string, any>
+): boolean {
+  if (!conditions || Object.keys(conditions).length === 0) return true
+
+  // AND group
+  if ('all' in conditions && Array.isArray((conditions as any).all)) {
+    return ((conditions as any).all as any[]).every((cond: any) => {
+      if ('field' in cond) return evaluateSingleCondition(cond as PricingCondition, context)
+      return evaluateConditions(cond as PricingConditionGroup, context)
+    })
+  }
+
+  // OR group
+  if ('any' in conditions && Array.isArray((conditions as any).any)) {
+    return ((conditions as any).any as any[]).some((cond: any) => {
+      if ('field' in cond) return evaluateSingleCondition(cond as PricingCondition, context)
+      return evaluateConditions(cond as PricingConditionGroup, context)
+    })
+  }
+
+  // Single condition at top level
+  if ('field' in conditions) {
+    return evaluateSingleCondition(conditions as PricingCondition, context)
+  }
+
+  return true
+}
+
+export interface RuleContext {
+  productId: string
+  productSku: string | null
+  productCategoryId: string | null
+  productTags: string[]
+  clientId: string | null
+  clientName: string | null
+  clientType: string | null
+  clientTags: string[]
+  quantity: number
+  invoiceTags: string[]
+}
+
+/**
+ * Apply pricing rules to a resolved price.
+ * Rules are evaluated in priority DESC order (highest first).
+ */
+export function applyPricingRules(
+  unitPrice: number,
+  ruleContext: RuleContext,
+  rules: PricingRuleConfig[]
+): { finalPrice: number; appliedRules: AppliedRule[]; totalRuleDiscount: number } {
+  let currentPrice = unitPrice
+  const appliedRules: AppliedRule[] = []
+  let totalRuleDiscount = 0
+
+  // Sort by priority DESC (highest first)
+  const sortedRules = [...rules].sort((a, b) => b.priority - a.priority)
+
+  const context: Record<string, any> = {
+    'client.id': ruleContext.clientId,
+    'client.name': ruleContext.clientName,
+    'client.type': ruleContext.clientType,
+    'client.tags': ruleContext.clientTags,
+    'product.id': ruleContext.productId,
+    'product.sku': ruleContext.productSku,
+    'product.category': ruleContext.productCategoryId,
+    'product.tags': ruleContext.productTags,
+    'quantity': ruleContext.quantity,
+    'invoice.tags': ruleContext.invoiceTags,
+  }
+
+  for (const rule of sortedRules) {
+    if (!isRuleValidNow(rule)) continue
+    if (!evaluateConditions(rule.conditions, context)) continue
+
+    const newPrice = applyRuleToPrice(rule, currentPrice)
+    const discountAmount = currentPrice - newPrice
+
+    if (discountAmount <= 0) continue
+
+    appliedRules.push({
+      ruleId: rule.id,
+      ruleName: rule.name,
+      ruleType: rule.rule_type,
+      value: rule.value,
+      discountAmount,
+      discountPercentage: (discountAmount / unitPrice) * 100,
+    })
+
+    totalRuleDiscount += discountAmount
+    currentPrice = newPrice
+
+    if (!rule.is_stackable) break
+  }
+
+  return { finalPrice: currentPrice, appliedRules, totalRuleDiscount }
+}
+
+// ── Manual Discount ───────────────────────────────────────
+
+/**
+ * Check if manual discount can be applied based on config and price modification status.
+ */
+export function canApplyManualDiscount(
+  discountEnabled: boolean,
+  discountAppliesTo: 'listing_price' | 'base_price',
+  priceWasModifiedByListOrRule: boolean
+): boolean {
+  if (!discountEnabled) return false
+  if (discountAppliesTo === 'base_price') {
+    return !priceWasModifiedByListOrRule
+  }
+  // listing_price: manual discounts always allowed
+  return true
+}
+
+/**
+ * @deprecated Use canApplyManualDiscount() instead.
+ */
+export function isDiscountDisabled(
+  hasPriceListPrice: boolean,
+  discountAppliesTo: 'all' | 'no_price_list' | 'none' | 'listing_price' | 'base_price'
+): boolean {
+  if (discountAppliesTo === 'none') return true
+  if (discountAppliesTo === 'no_price_list' && hasPriceListPrice) return true
+  if (discountAppliesTo === 'base_price' && hasPriceListPrice) return true
+  return false
 }

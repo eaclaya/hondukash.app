@@ -20,8 +20,9 @@ import { useInvoiceDraftStore } from '@/stores/invoice-draft';
 import { useAuthStore } from '@/stores/auth';
 import { useConfigStore } from '@/stores/config';
 import { formatCurrency, toISODate, calculateTaxAmount, calculateLineTotal, matchesKeywords } from '@/shared/utils';
-import { calculateDiscountAmount } from '@/shared/utils/calculations';
-import { resolveProductPrice } from '@/shared/utils/calculations';
+import { calculateDiscountAmount, resolvePrice, applyPricingRules, canApplyManualDiscount } from '@/shared/utils/calculations';
+import type { PriceListInfo, PriceListProductInfo } from '@/shared/utils/calculations';
+import type PriceList from '@/db/models/PriceList';
 import { useTranslation } from '@/i18n';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { runSync } from '@/sync/engine';
@@ -40,6 +41,10 @@ import type QuoteItem from '@/db/models/QuoteItem';
 import { useFeatureAccess } from '@/hooks/useFeatureAccess';
 
 const PLACEHOLDER_IMAGE = require('@/../assets/img/placeholder.png');
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
 
 // ---------- Step Indicator ----------
 
@@ -151,6 +156,10 @@ function SelectClientStep() {
 
   const handleSelect = (client: Client) => {
     draft.setClient(client.id, client.name, client.priceListId, client.salesmanId);
+    // Inherit client's price list as invoice-level default
+    if (client.priceListId) {
+      draft.setInvoicePriceList(client.priceListId);
+    }
     draft.nextStep();
   };
 
@@ -231,54 +240,65 @@ function AddProductsStep() {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const s = useMemo(() => createStyles(colors), [colors]);
+  const pricingCfg = useConfigStore((st) => st.config?.pricing);
   const [products, setProducts] = useState<Product[]>([]);
   const [productStores, setProductStores] = useState<ProductStore[]>([]);
   const [taxRates, setTaxRates] = useState<TaxRate[]>([]);
-  const [priceListProducts, setPriceListProducts] = useState<PriceListProduct[]>([]);
+  const [allPriceLists, setAllPriceLists] = useState<PriceList[]>([]);
+  const [allPriceListProducts, setAllPriceListProducts] = useState<PriceListProduct[]>([]);
   const [search, setSearch] = useState('');
   const [qtyModalVisible, setQtyModalVisible] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [selectedPS, setSelectedPS] = useState<ProductStore | null>(null);
   const [quantity, setQuantity] = useState('1');
+  const invoiceLayerEnabled = (pricingCfg?.invoice_layer_enabled ?? false) || allPriceLists.length > 0;
+  const lineItemLayerEnabled = pricingCfg?.line_item_layer_enabled ?? false;
+  const storeId = store?.id ?? '';
 
   useEffect(() => {
     const prodSub = database.get<Product>('products').query(Q.where('is_active', true)).observe().subscribe(setProducts);
-
     const psSub = database.get<ProductStore>('product_stores').query().observe().subscribe(setProductStores);
-
     const taxSub = database.get<TaxRate>('tax_rates').query().observe().subscribe(setTaxRates);
+    const plSub = database.get<PriceList>('price_lists').query(Q.where('is_active', true)).observe().subscribe(setAllPriceLists);
+    const plpSub = database.get<PriceListProduct>('price_list_products').query().observe().subscribe(setAllPriceListProducts);
 
     return () => {
       prodSub.unsubscribe();
       psSub.unsubscribe();
       taxSub.unsubscribe();
+      plSub.unsubscribe();
+      plpSub.unsubscribe();
     };
   }, []);
 
-  // Load price list products when we have a client with a price list
-  useEffect(() => {
-    if (!draft.clientPriceListId) {
-      setPriceListProducts([]);
-      return;
-    }
+  // Build typed arrays for the pricing engine
+  const priceListInfos: PriceListInfo[] = useMemo(
+    () => allPriceLists.map((pl) => ({
+      id: pl.id,
+      discount_type: pl.discountType as 'percentage' | 'fixed',
+      default_discount: pl.defaultDiscount,
+      is_default: pl.isDefault,
+    })),
+    [allPriceLists]
+  );
 
-    const plpSub = database
-      .get<PriceListProduct>('price_list_products')
-      .query(Q.where('price_list_id', draft.clientPriceListId))
-      .observe()
-      .subscribe((results) => {
-        setPriceListProducts(results);
-      });
+  const priceListProductInfos: PriceListProductInfo[] = useMemo(
+    () => allPriceListProducts.map((plp) => ({
+      price_list_id: plp.priceListId,
+      product_id: plp.productId,
+      store_id: plp.storeId || null,
+      price: plp.price,
+    })),
+    [allPriceListProducts]
+  );
 
-    return () => plpSub.unsubscribe();
-  }, [draft.clientPriceListId]);
+  const layerConfig = useMemo(() => ({
+    invoice_layer_enabled: invoiceLayerEnabled,
+    line_item_layer_enabled: lineItemLayerEnabled,
+  }), [invoiceLayerEnabled, lineItemLayerEnabled]);
 
   const getProductStoreInfo = (productId: string): ProductStore | undefined => {
-    return productStores.find((ps) => ps.productId === productId && ps.storeId === store?.id);
-  };
-
-  const getPriceListProduct = (productId: string): PriceListProduct | undefined => {
-    return priceListProducts.find((plp) => plp.productId === productId);
+    return productStores.find((ps) => ps.productId === productId && ps.storeId === storeId);
   };
 
   const getTaxRate = (taxRateId: string | null): TaxRate | undefined => {
@@ -286,12 +306,33 @@ function AddProductsStep() {
     return taxRates.find((tr) => tr.id === taxRateId);
   };
 
-  // Resolve the effective price for a product using the 4-level waterfall
-  const getResolvedPrice = (product: Product): { price: number; fromPriceList: boolean } => {
+  // Calculate price with tax for display purposes
+  const getPriceWithTax = (unitPrice: number, product: Product): number => {
+    const tax = getTaxRate(product.taxRateId);
+    if (!tax) return unitPrice;
+    if ((tax.calculationType as string) === 'fixed') {
+      return unitPrice + tax.taxRate;
+    }
+    return unitPrice + (unitPrice * tax.taxRate / 100);
+  };
+
+  // Resolve the effective price using the full layer system
+  const getResolvedPrice = (product: Product, itemPriceListId?: string | null) => {
     const ps = getProductStoreInfo(product.id);
-    const plp = getPriceListProduct(product.id);
-    const result = resolveProductPrice({ base_price: product.basePrice }, ps ? { price: ps.price } : null, plp ? { price: plp.price } : null);
-    return result;
+    const resolved = resolvePrice(
+      product.basePrice,
+      product.id,
+      storeId,
+      ps?.price ?? null,
+      draft.invoicePriceListId,
+      itemPriceListId ?? null,
+      draft.clientPriceListId,
+      layerConfig,
+      priceListInfos,
+      priceListProductInfos,
+      draft.invoicePriceListCleared
+    );
+    return resolved;
   };
 
   const filtered = useMemo(() => {
@@ -327,13 +368,31 @@ function AddProductsStep() {
       draft.updateItem(existingIndex, { quantity: newQty, taxAmount, total });
     } else {
       const ps = selectedPS;
-      const { price: unitPrice } = getResolvedPrice(selectedProduct);
+      const resolved = getResolvedPrice(selectedProduct);
+      const unitPrice = resolved.unitPrice;
       const tax = getTaxRate(selectedProduct.taxRateId);
       const taxRateValue = tax ? tax.taxRate : 0;
       const taxRateType = (tax?.calculationType as 'percentage' | 'fixed') || 'percentage';
 
-      const taxAmount = calculateTaxAmount(qty, unitPrice, 0, taxRateValue, taxRateType);
-      const total = calculateLineTotal(qty, unitPrice, 0, taxAmount);
+      // Apply pricing rules
+      const pricingRules = pricingCfg?.pricing_rules ?? [];
+      const ruleResult = applyPricingRules(unitPrice, {
+        productId: selectedProduct.id,
+        productSku: selectedProduct.sku,
+        productCategoryId: selectedProduct.categoryId,
+        productTags: [],
+        clientId: draft.clientId,
+        clientName: draft.clientName,
+        clientType: null,
+        clientTags: [],
+        quantity: qty,
+        invoiceTags: [],
+      }, pricingRules);
+
+      const finalPrice = ruleResult.finalPrice;
+      const discountFromRules = ruleResult.totalRuleDiscount * qty;
+      const taxAmount = calculateTaxAmount(qty, finalPrice, 0, taxRateValue, taxRateType);
+      const total = calculateLineTotal(qty, finalPrice, 0, taxAmount);
 
       draft.addItem({
         productId: selectedProduct.id,
@@ -342,10 +401,10 @@ function AddProductsStep() {
         sku: selectedProduct.sku,
         description: selectedProduct.description,
         quantity: qty,
-        unitPrice,
+        unitPrice: finalPrice,
         baseUnitPrice: selectedProduct.basePrice,
         costPrice: ps?.cost ?? selectedProduct.baseCost,
-        discountAmount: 0,
+        discountAmount: ruleResult.appliedRules.length > 0 ? round2(discountFromRules) : 0,
         taxAmount,
         taxRate: taxRateValue,
         taxRateId: selectedProduct.taxRateId,
@@ -353,7 +412,11 @@ function AddProductsStep() {
         taxRateType,
         manualDiscountType: null,
         manualDiscountValue: 0,
-        total
+        total,
+        priceListId: null,
+        sourcePriceListId: resolved.sourcePriceListId,
+        hasListPrice: resolved.hasListPrice,
+        appliedRulesJson: ruleResult.appliedRules.length > 0 ? JSON.stringify(ruleResult.appliedRules) : null,
       });
     }
 
@@ -361,6 +424,7 @@ function AddProductsStep() {
     setSelectedProduct(null);
     setSelectedPS(null);
   };
+
 
   const isAlreadyAdded = (productId: string) => {
     return draft.items.some((item) => item.productId === productId);
@@ -399,7 +463,8 @@ function AddProductsStep() {
         contentContainerStyle={s.productList}
         renderItem={({ item }) => {
           const ps = getProductStoreInfo(item.id);
-          const { price: displayPrice } = getResolvedPrice(item);
+          const { unitPrice } = getResolvedPrice(item);
+          const displayPrice = getPriceWithTax(unitPrice, item);
           const added = isAlreadyAdded(item.id);
 
           return (
@@ -452,7 +517,7 @@ function AddProductsStep() {
               <Text style={s.modalSubtitle}>{t('createInvoice.available', { count: selectedPS.quantity })}</Text>
             )}
             <Text style={s.modalPrice}>
-              {t('createInvoice.price', { amount: formatCurrency(selectedProduct ? getResolvedPrice(selectedProduct).price : 0) })}
+              {t('createInvoice.price', { amount: formatCurrency(selectedProduct ? getPriceWithTax(getResolvedPrice(selectedProduct).unitPrice, selectedProduct) : 0) })}
             </Text>
 
             <Text style={s.modalLabel}>{t('createInvoice.quantity')}</Text>
@@ -500,6 +565,7 @@ function AddProductsStep() {
           </View>
         </View>
       </Modal>
+
     </View>
   );
 }
@@ -508,10 +574,12 @@ function AddProductsStep() {
 
 function ReviewStep() {
   const draft = useInvoiceDraftStore();
+  const { store } = useAuthStore();
   const { t } = useTranslation();
   const { colors } = useTheme();
   const s = useMemo(() => createStyles(colors), [colors]);
   const invoiceCfg = useConfigStore((st) => st.config?.invoices);
+  const pricingCfg = useConfigStore((st) => st.config?.pricing);
   const DUE_DAY_OPTIONS = [15, 30, 45, 60, 90] as const;
   const [selectedDueDays, setSelectedDueDays] = useState<number | null>(null);
   const [editingDiscountIndex, setEditingDiscountIndex] = useState<number | null>(null);
@@ -519,6 +587,198 @@ function ReviewStep() {
   const discountEnabled = invoiceCfg?.discount_enabled ?? false;
   const discountType = (invoiceCfg?.discount_type ?? 'percentage') as 'percentage' | 'fixed';
   const predefinedRates = invoiceCfg?.predefined_discount_rates ?? [];
+  const discountAppliesTo = (invoiceCfg?.discount_applies_to ?? 'listing_price') as 'listing_price' | 'base_price';
+
+  // Price list picker state
+  const [plPickerVisible, setPlPickerVisible] = useState(false);
+  const [itemPlPickerIndex, setItemPlPickerIndex] = useState<number | null>(null);
+  const [allPriceLists, setAllPriceLists] = useState<PriceList[]>([]);
+  const [allPriceListProducts, setAllPriceListProducts] = useState<PriceListProduct[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [productStores, setProductStores] = useState<ProductStore[]>([]);
+  const storeId = store?.id ?? '';
+
+  const invoiceLayerEnabled = (pricingCfg?.invoice_layer_enabled ?? false) || allPriceLists.length > 0;
+  const lineItemLayerEnabled = pricingCfg?.line_item_layer_enabled ?? false;
+
+  useEffect(() => {
+    const plSub = database.get<PriceList>('price_lists').query(Q.where('is_active', true)).observe().subscribe(setAllPriceLists);
+    const plpSub = database.get<PriceListProduct>('price_list_products').query().observe().subscribe(setAllPriceListProducts);
+    const prodSub = database.get<Product>('products').query(Q.where('is_active', true)).observe().subscribe(setProducts);
+    const psSub = database.get<ProductStore>('product_stores').query().observe().subscribe(setProductStores);
+    return () => {
+      plSub.unsubscribe();
+      plpSub.unsubscribe();
+      prodSub.unsubscribe();
+      psSub.unsubscribe();
+    };
+  }, []);
+
+  const priceListInfos: PriceListInfo[] = useMemo(
+    () => allPriceLists.map((pl) => ({
+      id: pl.id,
+      discount_type: pl.discountType as 'percentage' | 'fixed',
+      default_discount: pl.defaultDiscount,
+      is_default: pl.isDefault,
+    })),
+    [allPriceLists]
+  );
+
+  const priceListProductInfos: PriceListProductInfo[] = useMemo(
+    () => allPriceListProducts.map((plp) => ({
+      price_list_id: plp.priceListId,
+      product_id: plp.productId,
+      store_id: plp.storeId || null,
+      price: plp.price,
+    })),
+    [allPriceListProducts]
+  );
+
+  const layerConfig = useMemo(() => ({
+    invoice_layer_enabled: invoiceLayerEnabled,
+    line_item_layer_enabled: pricingCfg?.line_item_layer_enabled ?? false,
+  }), [invoiceLayerEnabled, pricingCfg]);
+
+  const selectedInvoicePL = allPriceLists.find((pl) => pl.id === draft.invoicePriceListId);
+
+  const handleSelectInvoicePriceList = (plId: string | null, cleared?: boolean) => {
+    draft.setInvoicePriceList(plId, cleared);
+    setPlPickerVisible(false);
+
+    // Recalculate all existing items with new invoice-level price list
+    if (draft.items.length > 0) {
+      recalculateAllItems(plId, cleared);
+    }
+  };
+
+  const recalculateAllItems = (newInvoicePlId: string | null, cleared?: boolean) => {
+    const pricingRules = pricingCfg?.pricing_rules ?? [];
+
+    for (let i = 0; i < draft.items.length; i++) {
+      const item = draft.items[i];
+      const product = products.find((p) => p.id === item.productId);
+      if (!product) continue;
+
+      const ps = productStores.find((psi) => psi.productId === product.id && psi.storeId === storeId);
+
+      // The effective PL for this item: item-level override > invoice-level
+      const effectiveItemPL = item.priceListId ?? null;
+
+      const resolved = resolvePrice(
+        product.basePrice,
+        product.id,
+        storeId,
+        ps?.price ?? null,
+        newInvoicePlId ?? null,
+        effectiveItemPL,
+        draft.clientPriceListId,
+        layerConfig,
+        priceListInfos,
+        priceListProductInfos,
+        cleared ?? draft.invoicePriceListCleared
+      );
+
+      const ruleResult = applyPricingRules(resolved.unitPrice, {
+        productId: item.productId,
+        productSku: item.sku,
+        productCategoryId: product.categoryId,
+        productTags: [],
+        clientId: draft.clientId,
+        clientName: draft.clientName,
+        clientType: null,
+        clientTags: [],
+        quantity: item.quantity,
+        invoiceTags: [],
+      }, pricingRules);
+
+      const finalPrice = ruleResult.finalPrice;
+      const taxAmount = calculateTaxAmount(item.quantity, finalPrice, 0, item.taxRateValue, item.taxRateType);
+      const total = calculateLineTotal(item.quantity, finalPrice, 0, taxAmount);
+
+      draft.updateItem(i, {
+        unitPrice: finalPrice,
+        discountAmount: 0,
+        manualDiscountType: null,
+        manualDiscountValue: 0,
+        taxAmount,
+        total,
+        sourcePriceListId: resolved.sourcePriceListId,
+        hasListPrice: resolved.hasListPrice,
+        appliedRulesJson: ruleResult.appliedRules.length > 0 ? JSON.stringify(ruleResult.appliedRules) : null,
+      });
+    }
+  };
+
+  const handleSelectItemPriceList = (index: number, plId: string | null) => {
+    const item = draft.items[index];
+    const product = products.find((p) => p.id === item.productId);
+    if (!product) {
+      setItemPlPickerIndex(null);
+      return;
+    }
+
+    // Update the item's price list
+    draft.setItemPriceList(index, plId);
+
+    const psi = productStores.find((ps) => ps.productId === product.id && ps.storeId === storeId);
+    const resolved = resolvePrice(
+      product.basePrice,
+      product.id,
+      storeId,
+      psi?.price ?? null,
+      draft.invoicePriceListId,
+      plId,
+      draft.clientPriceListId,
+      layerConfig,
+      priceListInfos,
+      priceListProductInfos,
+      draft.invoicePriceListCleared
+    );
+
+    const pricingRules = pricingCfg?.pricing_rules ?? [];
+    const ruleResult = applyPricingRules(resolved.unitPrice, {
+      productId: item.productId,
+      productSku: item.sku,
+      productCategoryId: product.categoryId,
+      productTags: [],
+      clientId: draft.clientId,
+      clientName: draft.clientName,
+      clientType: null,
+      clientTags: [],
+      quantity: item.quantity,
+      invoiceTags: [],
+    }, pricingRules);
+
+    const finalPrice = ruleResult.finalPrice;
+    const taxAmount = calculateTaxAmount(item.quantity, finalPrice, 0, item.taxRateValue, item.taxRateType);
+    const total = calculateLineTotal(item.quantity, finalPrice, 0, taxAmount);
+
+    draft.updateItem(index, {
+      unitPrice: finalPrice,
+      priceListId: plId,
+      discountAmount: 0,
+      manualDiscountType: null,
+      manualDiscountValue: 0,
+      taxAmount,
+      total,
+      sourcePriceListId: resolved.sourcePriceListId,
+      hasListPrice: resolved.hasListPrice,
+      appliedRulesJson: ruleResult.appliedRules.length > 0 ? JSON.stringify(ruleResult.appliedRules) : null,
+    });
+
+    setItemPlPickerIndex(null);
+  };
+
+  const getItemPriceListName = (item: typeof draft.items[0]): string | null => {
+    if (!item.priceListId) return null;
+    const pl = allPriceLists.find((p) => p.id === item.priceListId);
+    return pl?.name ?? null;
+  };
+
+  const isManualDiscountAllowed = (item: typeof draft.items[0]) => {
+    const priceWasModified = item.hasListPrice || (item.appliedRulesJson !== null && item.appliedRulesJson !== '[]');
+    return canApplyManualDiscount(discountEnabled, discountAppliesTo, priceWasModified);
+  };
 
   const handleRemoveItem = (index: number) => {
     Alert.alert(t('createInvoice.removeItem'), t('createInvoice.removeItemConfirm'), [
@@ -592,6 +852,24 @@ function ReviewStep() {
         <Text style={s.reviewClientName}>{draft.clientName}</Text>
       </View>
 
+      {/* Invoice-level price list picker */}
+      {invoiceLayerEnabled && (
+        <View style={s.reviewSection}>
+          <Text style={s.reviewLabel}>{t('createInvoice.selectPriceList')}</Text>
+          <TouchableOpacity
+            style={s.selectField}
+            onPress={() => setPlPickerVisible(true)}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+          >
+            <Text style={[s.selectFieldText, !selectedInvoicePL && s.selectFieldPlaceholder]}>
+              {selectedInvoicePL ? selectedInvoicePL.name : t('createInvoice.selectPriceList')}
+            </Text>
+            <Text style={s.selectFieldArrow}>{'\u25BE'}</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {/* Order Items */}
       <View style={s.reviewSection}>
         <Text style={s.reviewLabel}>{t('invoices.items', { count: draft.items.length })}</Text>
@@ -646,8 +924,23 @@ function ReviewStep() {
               <Text style={s.reviewItemTotal}>{formatCurrency(item.total)}</Text>
             </View>
 
+            {/* Line-item price list selector */}
+            {lineItemLayerEnabled && (
+              <TouchableOpacity
+                style={[s.selectField, { marginTop: 8 }]}
+                onPress={() => setItemPlPickerIndex(index)}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+              >
+                <Text style={[s.selectFieldText, { fontSize: 13 }, !getItemPriceListName(item) && s.selectFieldPlaceholder]}>
+                  {getItemPriceListName(item) || (selectedInvoicePL ? selectedInvoicePL.name : t('createInvoice.selectPriceList'))}
+                </Text>
+                <Text style={s.selectFieldArrow}>{'\u25BE'}</Text>
+              </TouchableOpacity>
+            )}
+
             {/* Discount controls */}
-            {discountEnabled && discountType === 'percentage' && (
+            {isManualDiscountAllowed(item) && discountType === 'percentage' && (
               <View style={s.discountRow}>
                 {predefinedRates.map((rate) => {
                   const isActive = item.manualDiscountType === 'percentage' && item.manualDiscountValue === rate;
@@ -676,7 +969,7 @@ function ReviewStep() {
                 )}
               </View>
             )}
-            {discountEnabled && discountType === 'fixed' && (
+            {isManualDiscountAllowed(item) && discountType === 'fixed' && (
               <View style={s.discountRow}>
                 {editingDiscountIndex === index ? (
                   <View style={s.customDiscountRow}>
@@ -834,6 +1127,92 @@ function ReviewStep() {
           accessibilityLabel={t('invoices.notes')}
         />
       </View>
+
+      {/* Invoice Price List Picker Modal */}
+      <Modal visible={plPickerVisible} transparent animationType="fade" onRequestClose={() => setPlPickerVisible(false)}>
+        <View style={s.modalOverlay}>
+          <View style={s.pickerModalContent}>
+            <Text style={s.modalTitle}>{t('createInvoice.selectPriceList')}</Text>
+            <FlatList
+              data={allPriceLists}
+              keyExtractor={(item) => item.id}
+              style={s.pickerList}
+              renderItem={({ item }) => {
+                const selected = draft.invoicePriceListId === item.id;
+                return (
+                  <TouchableOpacity
+                    style={[s.pickerItem, selected && s.pickerItemSelected]}
+                    onPress={() => handleSelectInvoicePriceList(item.id)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[s.pickerItemText, selected && s.pickerItemTextSelected]}>{item.name}</Text>
+                    {selected && <Text style={s.pickerCheck}>{'\u2713'}</Text>}
+                  </TouchableOpacity>
+                );
+              }}
+            />
+            {/* "Detalle" / Clear option */}
+            {draft.invoicePriceListId && (
+              <TouchableOpacity
+                style={[s.pickerItem, { borderTopWidth: 1, borderTopColor: colors.border }]}
+                onPress={() => handleSelectInvoicePriceList(null, true)}
+                activeOpacity={0.7}
+              >
+                <Text style={[s.pickerItemText, { color: colors.danger }]}>{t('createInvoice.clearPriceList')}</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity style={s.pickerCancelBtn} onPress={() => setPlPickerVisible(false)}>
+              <Text style={s.modalCancelText}>{t('common.cancel')}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Line Item Price List Picker Modal */}
+      <Modal visible={itemPlPickerIndex !== null} transparent animationType="fade" onRequestClose={() => setItemPlPickerIndex(null)}>
+        <View style={s.modalOverlay}>
+          <View style={s.pickerModalContent}>
+            <Text style={s.modalTitle}>{t('createInvoice.selectPriceList')}</Text>
+            {itemPlPickerIndex !== null && (
+              <Text style={[s.modalSubtitle, { marginBottom: 8 }]}>{draft.items[itemPlPickerIndex]?.productName}</Text>
+            )}
+            <FlatList
+              data={allPriceLists}
+              keyExtractor={(pl) => pl.id}
+              style={s.pickerList}
+              renderItem={({ item: pl }) => {
+                const currentItemPL = itemPlPickerIndex !== null ? draft.items[itemPlPickerIndex]?.priceListId : null;
+                const selected = currentItemPL === pl.id;
+                return (
+                  <TouchableOpacity
+                    style={[s.pickerItem, selected && s.pickerItemSelected]}
+                    onPress={() => itemPlPickerIndex !== null && handleSelectItemPriceList(itemPlPickerIndex, pl.id)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[s.pickerItemText, selected && s.pickerItemTextSelected]}>{pl.name}</Text>
+                    {selected && <Text style={s.pickerCheck}>{'\u2713'}</Text>}
+                  </TouchableOpacity>
+                );
+              }}
+            />
+            {/* Inherit from invoice level (clear item override) */}
+            {itemPlPickerIndex !== null && draft.items[itemPlPickerIndex]?.priceListId && (
+              <TouchableOpacity
+                style={[s.pickerItem, { borderTopWidth: 1, borderTopColor: colors.border }]}
+                onPress={() => itemPlPickerIndex !== null && handleSelectItemPriceList(itemPlPickerIndex, null)}
+                activeOpacity={0.7}
+              >
+                <Text style={[s.pickerItemText, { color: colors.textSecondary }]}>
+                  {selectedInvoicePL ? `↑ ${selectedInvoicePL.name}` : t('createInvoice.clearPriceList')}
+                </Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity style={s.pickerCancelBtn} onPress={() => setItemPlPickerIndex(null)}>
+              <Text style={s.modalCancelText}>{t('common.cancel')}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -1155,6 +1534,7 @@ export default function CreateInvoiceScreen() {
             inv.isLocal = true;
             inv.syncErrorJson = null;
             inv.paymentJson = editPaymentData;
+            inv.priceListId = draft.invoicePriceListId;
           });
 
           // Delete old items and create new ones
@@ -1181,6 +1561,8 @@ export default function CreateInvoiceScreen() {
               ii.taxRateType = item.taxRateType;
               ii.manualDiscountType = item.manualDiscountType;
               ii.manualDiscountValue = item.manualDiscountValue;
+              ii.appliedRulesJson = item.appliedRulesJson;
+              ii.priceListId = item.priceListId;
             });
           }
         } else if (draft.documentType === 'quote') {
@@ -1248,6 +1630,7 @@ export default function CreateInvoiceScreen() {
             inv.salesmanId = draft.salesmanId;
             inv.isLocal = true;
             inv.paymentJson = paymentData;
+            inv.priceListId = draft.invoicePriceListId;
           });
 
           for (const item of draft.items) {
@@ -1268,6 +1651,8 @@ export default function CreateInvoiceScreen() {
               ii.taxRateType = item.taxRateType;
               ii.manualDiscountType = item.manualDiscountType;
               ii.manualDiscountValue = item.manualDiscountValue;
+              ii.appliedRulesJson = item.appliedRulesJson;
+              ii.priceListId = item.priceListId;
             });
           }
         }

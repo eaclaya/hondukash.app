@@ -329,6 +329,8 @@ const es = {
     searchClients: 'Buscar clientes...',
     selected: 'Seleccionado: {name}',
     noClientsFound: 'No se encontraron clientes',
+    selectPriceList: 'Seleccionar Lista de Precios',
+    clearPriceList: 'Limpiar Lista de Precios (Detalle)',
     addProducts: 'Agregar Productos',
     itemsAdded: '{count} artículo(s) agregado(s)',
     searchProducts: 'Buscar productos...',

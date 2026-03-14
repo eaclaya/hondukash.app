@@ -26,6 +26,7 @@ export default class InvoiceItem extends Model {
   @field('manual_discount_type') manualDiscountType!: string | null
   @field('manual_discount_value') manualDiscountValue!: number
   @field('applied_rules_json') appliedRulesJson!: string | null
+  @field('price_list_id') priceListId!: string | null
 
   @immutableRelation('invoices', 'invoice_id') invoice!: any
   @relation('products', 'product_id') product!: any

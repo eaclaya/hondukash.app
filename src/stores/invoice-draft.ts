@@ -20,6 +20,11 @@ interface DraftItem {
   manualDiscountType: 'percentage' | 'fixed' | null
   manualDiscountValue: number
   total: number
+  // Pricing layer fields
+  priceListId: string | null         // Layer 3: per-item price list override
+  sourcePriceListId: string | null   // Which price list ultimately set the price
+  hasListPrice: boolean              // Whether any price list modified the price
+  appliedRulesJson: string | null    // Serialized applied pricing rules
 }
 
 export type DocumentType = 'invoice' | 'quote'
@@ -39,6 +44,10 @@ interface InvoiceDraftState {
   clientName: string | null
   clientPriceListId: string | null
   clientSalesmanId: string | null
+
+  // Invoice-level price list (Layer 2)
+  invoicePriceListId: string | null
+  invoicePriceListCleared: boolean   // "Detalle" behavior: user explicitly cleared
 
   // Step 2: Items
   items: DraftItem[]
@@ -78,6 +87,8 @@ interface InvoiceDraftState {
   setPaymentAccountId: (id: string | null) => void
   setReferenceNumber: (ref: string | null) => void
   setCashTendered: (amount: number) => void
+  setInvoicePriceList: (priceListId: string | null, cleared?: boolean) => void
+  setItemPriceList: (index: number, priceListId: string | null) => void
   recalculateTotals: () => void
   reset: () => void
 }
@@ -102,6 +113,8 @@ export const useInvoiceDraftStore = create<InvoiceDraftState>((set, get) => ({
   clientName: null,
   clientPriceListId: null,
   clientSalesmanId: null,
+  invoicePriceListId: null,
+  invoicePriceListCleared: false,
   items: [],
   paymentType: 'cash',
   dueDate: null,
@@ -154,6 +167,17 @@ export const useInvoiceDraftStore = create<InvoiceDraftState>((set, get) => ({
   setReferenceNumber: (referenceNumber) => set({ referenceNumber }),
   setCashTendered: (cashTendered) => set({ cashTendered }),
 
+  setInvoicePriceList: (priceListId, cleared) => set({
+    invoicePriceListId: priceListId,
+    invoicePriceListCleared: cleared ?? false,
+  }),
+
+  setItemPriceList: (index, priceListId) => {
+    const items = [...get().items]
+    items[index] = { ...items[index], priceListId }
+    set({ items })
+  },
+
   recalculateTotals: () => {
     const { items } = get()
     set(computeTotals(items))
@@ -167,6 +191,8 @@ export const useInvoiceDraftStore = create<InvoiceDraftState>((set, get) => ({
     clientName: null,
     clientPriceListId: null,
     clientSalesmanId: null,
+    invoicePriceListId: null,
+    invoicePriceListCleared: false,
     items: [],
     paymentType: 'cash',
     dueDate: null,

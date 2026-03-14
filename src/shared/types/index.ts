@@ -55,7 +55,46 @@ export interface AppConfigInvoices {
   discount_enabled: boolean
   discount_type: 'percentage' | 'fixed'
   predefined_discount_rates: number[]
-  discount_applies_to: string
+  discount_applies_to: 'listing_price' | 'base_price'
+}
+
+// ── Pricing types ─────────────────────────────────────────
+
+export interface PricingCondition {
+  field: string
+  operator: string
+  value: any
+}
+
+export type PricingConditionGroup = {
+  all?: (PricingCondition | PricingConditionGroup)[]
+  any?: (PricingCondition | PricingConditionGroup)[]
+} | PricingCondition
+
+export interface PricingRuleConfig {
+  id: string
+  name: string
+  rule_type: 'discount_percent' | 'discount_fixed' | 'special_price'
+  value: number
+  conditions: PricingConditionGroup | null
+  priority: number
+  is_stackable: boolean
+  valid_from: string | null
+  valid_to: string | null
+}
+
+export interface AppConfigPricing {
+  invoice_layer_enabled: boolean
+  line_item_layer_enabled: boolean
+  price_lists: Array<{
+    id: string
+    name: string
+    discount_type: 'percentage' | 'fixed'
+    default_discount: number
+    is_default: boolean
+    sort_order: number
+  }>
+  pricing_rules: PricingRuleConfig[]
 }
 
 export interface AppConfigClients {
@@ -106,6 +145,7 @@ export interface AppConfig {
   salesman: AppConfigSalesman
   user: AppConfigUser
   payments?: AppConfigPayments
+  pricing?: AppConfigPricing
 }
 
 // ── Sync types ─────────────────────────────────────────────
@@ -204,6 +244,7 @@ export interface InvoiceData {
   meta_json: string | null
   salesman_id: string | null
   is_local: boolean
+  price_list_id: string | null
 }
 
 export interface InvoiceItemData {
@@ -225,6 +266,7 @@ export interface InvoiceItemData {
   manual_discount_type: 'percentage' | 'fixed' | null
   manual_discount_value: number
   applied_rules_json: string | null
+  price_list_id: string | null
 }
 
 export interface QuoteData {
@@ -275,7 +317,7 @@ export interface PriceListProductData {
   id: string
   price_list_id: string
   product_id: string
-  store_id: string
+  store_id: string | null
   price: number
 }
 

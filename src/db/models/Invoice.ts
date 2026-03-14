@@ -29,6 +29,7 @@ export default class Invoice extends Model {
   @field('is_local') isLocal!: boolean
   @field('sync_error_json') syncErrorJson!: string | null
   @field('payment_json') paymentJson!: string | null
+  @field('price_list_id') priceListId!: string | null
 
   @relation('clients', 'client_id') client!: any
   @children('invoice_items') items!: any
