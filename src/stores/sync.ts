@@ -10,10 +10,17 @@ interface SyncState {
   error: string | null
   isSyncing: boolean
 
+  // Progress tracking
+  totalRecords: number | null
+  pulledRecords: number
+  currentEntity: string | null
+
   // Actions
   setSyncing: (status: SyncStatus) => void
   setSyncSuccess: (timestamp: number) => void
   setSyncError: (error: string) => void
+  setTotalRecords: (total: number) => void
+  addPulledRecords: (count: number, entity: string) => void
   loadLastSync: () => Promise<void>
   reset: () => void
 }
@@ -23,12 +30,17 @@ export const useSyncStore = create<SyncState>((set) => ({
   lastSyncAt: null,
   error: null,
   isSyncing: false,
+  totalRecords: null,
+  pulledRecords: 0,
+  currentEntity: null,
 
   setSyncing: (status) => {
     set({
       status,
       isSyncing: status === 'pulling' || status === 'pushing',
       error: status === 'error' ? undefined : null,
+      // Reset progress when starting a new pull
+      ...(status === 'pulling' ? { totalRecords: null, pulledRecords: 0, currentEntity: null } : {}),
     })
   },
 
@@ -38,6 +50,9 @@ export const useSyncStore = create<SyncState>((set) => ({
       lastSyncAt: timestamp,
       isSyncing: false,
       error: null,
+      totalRecords: null,
+      pulledRecords: 0,
+      currentEntity: null,
     })
     SecureStore.setItemAsync(LAST_SYNC_KEY, String(timestamp)).catch(() => {})
   },
@@ -47,7 +62,21 @@ export const useSyncStore = create<SyncState>((set) => ({
       status: 'error',
       isSyncing: false,
       error,
+      totalRecords: null,
+      pulledRecords: 0,
+      currentEntity: null,
     })
+  },
+
+  setTotalRecords: (total) => {
+    set({ totalRecords: total })
+  },
+
+  addPulledRecords: (count, entity) => {
+    set((state) => ({
+      pulledRecords: state.pulledRecords + count,
+      currentEntity: entity,
+    }))
   },
 
   loadLastSync: async () => {
@@ -67,6 +96,9 @@ export const useSyncStore = create<SyncState>((set) => ({
       lastSyncAt: null,
       error: null,
       isSyncing: false,
+      totalRecords: null,
+      pulledRecords: 0,
+      currentEntity: null,
     })
     SecureStore.deleteItemAsync(LAST_SYNC_KEY).catch(() => {})
   },

@@ -3,6 +3,7 @@ import { Q } from '@nozbe/watermelondb';
 import { database } from '@/db';
 import { pullChanges } from './pull';
 import { pushChanges, applyPushMappings, type PushResults } from './push';
+import { fetchSyncCounts } from '@/api/sync';
 import { useSyncStore } from '@/stores/sync';
 import { useAuthStore } from '@/stores/auth';
 import { getAuthToken } from '@/api/client';
@@ -52,6 +53,18 @@ export async function runSync(): Promise<void> {
 
   try {
     syncStore.setSyncing('pulling');
+
+    // Fetch expected record counts for progress tracking.
+    // Non-blocking: if it fails, sync continues without progress info.
+    const lastSyncAt = useSyncStore.getState().lastSyncAt;
+    const since = lastSyncAt ? Math.floor(lastSyncAt / 1000) : null;
+    try {
+      const { counts } = await fetchSyncCounts(storeId, since);
+      const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+      syncStore.setTotalRecords(total);
+    } catch {
+      // Progress tracking is best-effort
+    }
 
     // Accumulate push results to apply AFTER synchronize() completes.
     // Applying inside pushChanges conflicts with WDB's markLocalChangesAsSynced.
@@ -140,6 +153,15 @@ export async function runBootstrapSync(): Promise<void> {
 
   try {
     syncStore.setSyncing('pulling');
+
+    // Fetch expected record counts for progress tracking (initial sync = no last_pulled_at).
+    try {
+      const { counts } = await fetchSyncCounts(storeId, null);
+      const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+      syncStore.setTotalRecords(total);
+    } catch {
+      // Progress tracking is best-effort
+    }
 
     const log: SyncLog = {};
     await synchronize({

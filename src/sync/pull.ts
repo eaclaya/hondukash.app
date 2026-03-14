@@ -1,6 +1,7 @@
 import { fetchSyncPage } from '@/api/sync';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '@/db';
+import { useSyncStore } from '@/stores/sync';
 import type { SyncPullResult } from '@nozbe/watermelondb/sync';
 
 /**
@@ -19,6 +20,24 @@ const SYNC_ENDPOINTS = [
   'categories',
   'tax-rates'
 ] as const;
+
+/**
+ * Optimal page sizes per endpoint (API accepts 1–2000).
+ * Larger pages = fewer HTTP round trips for large datasets.
+ */
+const ENDPOINT_PAGE_SIZES: Partial<Record<string, number>> = {
+  'invoices': 1000,
+  'invoice-items': 2000,
+  'quotes': 1000,
+  'quote-items': 2000,
+  'products': 2000,
+  'product-stores': 2000,
+  'clients': 2000,
+  'price-lists': 2000,
+  'price-list-products': 2000,
+  'categories': 2000,
+  'tax-rates': 2000,
+};
 
 /**
  * Pull adapter for WatermelonDB synchronize().
@@ -88,6 +107,7 @@ export async function pullChanges(storeId: string, lastPulledAt: number | null, 
 
 /**
  * Fetch all pages for a single endpoint, merging changes across pages.
+ * Reports per-page progress to the sync store for UI feedback.
  */
 async function fetchAllPages(
   endpoint: string,
@@ -97,24 +117,38 @@ async function fetchAllPages(
   const mergedChanges: Record<string, { created: any[]; updated: any[]; deleted: string[] }> = {};
   let cursor: string | null = null;
   let timestamp = 0;
+  const pageSize = ENDPOINT_PAGE_SIZES[endpoint];
 
   let pageCount = 0;
-  const MAX_PAGES = 50;
+  const MAX_PAGES = 500;
 
   do {
     pageCount++;
-    const page = await fetchSyncPage(endpoint, storeId, since, cursor);
+    const page = await fetchSyncPage(endpoint, storeId, since, cursor, pageSize);
     timestamp = page.timestamp;
 
     // Merge this page's changes
+    let pageRecordCount = 0;
     for (const [table, tableChanges] of Object.entries(page.changes)) {
       if (!mergedChanges[table]) {
         mergedChanges[table] = { created: [], updated: [], deleted: [] };
       }
-      if (tableChanges.created) mergedChanges[table].created.push(...tableChanges.created);
-      if (tableChanges.updated) mergedChanges[table].updated.push(...tableChanges.updated);
-      if (tableChanges.deleted) mergedChanges[table].deleted.push(...tableChanges.deleted);
+      if (tableChanges.created) {
+        mergedChanges[table].created.push(...tableChanges.created);
+        pageRecordCount += tableChanges.created.length;
+      }
+      if (tableChanges.updated) {
+        mergedChanges[table].updated.push(...tableChanges.updated);
+        pageRecordCount += tableChanges.updated.length;
+      }
+      if (tableChanges.deleted) {
+        mergedChanges[table].deleted.push(...tableChanges.deleted);
+        pageRecordCount += tableChanges.deleted.length;
+      }
     }
+
+    // Report progress
+    useSyncStore.getState().addPulledRecords(pageRecordCount, endpoint);
 
     cursor = page.pagination?.has_more ? page.pagination.next_cursor : null;
 

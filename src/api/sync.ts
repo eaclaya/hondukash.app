@@ -16,6 +16,33 @@ export interface SyncEndpointResponse {
 }
 
 /**
+ * Shape returned by GET /sync/counts.
+ */
+export interface SyncCountsResponse {
+  counts: Record<string, number>
+  timestamp: number
+}
+
+/**
+ * Fetch record counts for all syncable entities in one request.
+ * Used to show sync progress before pulling data.
+ */
+export async function fetchSyncCounts(
+  storeId: string,
+  since: number | null,
+): Promise<SyncCountsResponse> {
+  const params: Record<string, any> = { store_id: storeId }
+  if (since !== null) params.last_pulled_at = since
+
+  const response = await apiClient.get<SyncCountsResponse>(
+    '/api/v1/sync/counts',
+    { params }
+  )
+
+  return response.data
+}
+
+/**
  * Fetch a single page from a sync endpoint.
  * Auth token is injected by the axios interceptor.
  */
@@ -24,10 +51,12 @@ export async function fetchSyncPage(
   storeId: string,
   since: number | null,
   cursor: string | null,
+  pageSize?: number,
 ): Promise<SyncEndpointResponse> {
   const params: Record<string, any> = { store_id: storeId }
   if (since !== null) params.last_pulled_at = since
   if (cursor) params.cursor = cursor
+  if (pageSize) params.page_size = pageSize
 
   const response = await apiClient.get<SyncEndpointResponse>(
     `/api/v1/sync/${endpoint}`,
