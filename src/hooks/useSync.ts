@@ -6,6 +6,8 @@ import { useAuthStore } from '@/stores/auth';
 import { useNetworkStatus } from './useNetworkStatus';
 
 const SYNC_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes
+const MAX_RETRIES = 2;
+const RETRY_DELAYS_MS = [5_000, 15_000]; // 5s, then 15s
 
 export function useSync() {
   // Use selectors so re-renders only happen when these specific values change
@@ -21,19 +23,36 @@ export function useSync() {
   // Stable sync function — reads store state at call time, not render time.
   // This prevents cascading re-renders when sync status changes.
   // runSync() handles deduplication internally (waits for in-progress sync).
+  // Retries transient failures with backoff (5s, 15s).
   const sync = useCallback(async () => {
     const authState = useAuthStore.getState();
     if (!authState.isAuthenticated) return;
 
-    try {
-      const syncState = useSyncStore.getState();
-      if (!syncState.lastSyncAt) {
-        await runBootstrapSync();
-      } else {
-        await runSync();
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      try {
+        const syncState = useSyncStore.getState();
+        if (!syncState.lastSyncAt) {
+          await runBootstrapSync();
+        } else {
+          await runSync();
+        }
+        return; // Success — exit retry loop
+      } catch (e: any) {
+        const isNetworkError = !e.response && (e.code === 'ECONNABORTED' || e.code === 'ERR_NETWORK' || e.message === 'Network Error');
+        // Don't retry if it's a network/offline error — retrying won't help
+        if (isNetworkError) {
+          if (__DEV__) console.warn('[sync] offline or network unavailable, skipping retry');
+          return;
+        }
+        const isTransient = !e.response || e.response.status >= 500;
+        if (isTransient && attempt < MAX_RETRIES) {
+          const delay = RETRY_DELAYS_MS[attempt];
+          console.warn(`[sync] attempt ${attempt + 1} failed (${e.message}), retrying in ${delay / 1000}s`);
+          await new Promise((r) => setTimeout(r, delay));
+        } else {
+          console.warn(`[sync] sync failed after ${attempt + 1} attempt(s):`, e.message);
+        }
       }
-    } catch (e: any) {
-      console.warn('[sync] sync failed:', e.message);
     }
   }, []);
 

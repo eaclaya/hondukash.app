@@ -8,6 +8,32 @@ import { useSyncStore } from '@/stores/sync';
 import { useAuthStore } from '@/stores/auth';
 import { getAuthToken } from '@/api/client';
 
+/** Max time a sync can run before the watchdog force-resets isSyncing (ms). */
+const SYNC_WATCHDOG_MS = 5 * 60 * 1000;
+
+/** Timestamp when the current sync started, used by the watchdog. */
+let syncStartedAt: number | null = null;
+
+/**
+ * Check if a sync has been stuck for longer than SYNC_WATCHDOG_MS.
+ * If so, force-reset the sync state so new syncs can proceed.
+ * Called before acquiring the sync lock.
+ */
+function recoverStuckSync(): void {
+  const { isSyncing } = useSyncStore.getState();
+  if (isSyncing && syncStartedAt && Date.now() - syncStartedAt > SYNC_WATCHDOG_MS) {
+    console.warn(`[sync] Watchdog: sync stuck for >${SYNC_WATCHDOG_MS / 1000}s, force-resetting`);
+    useSyncStore.getState().setSyncError('Sync timed out');
+    syncStartedAt = null;
+  }
+}
+
+/** Returns true if the error is a network/offline error (not a server error). */
+function isNetworkError(error: any): boolean {
+  if (error.response) return false; // Got a response = server reachable
+  return error.code === 'ECONNABORTED' || error.code === 'ERR_NETWORK' || error.message === 'Network Error';
+}
+
 /**
  * Force a full re-sync by resetting WDB and sync state, then bootstrapping.
  * Sets isSyncing before reset to prevent the tabs layout from triggering
@@ -17,6 +43,7 @@ export async function forceFullResync(): Promise<void> {
   const syncStore = useSyncStore.getState();
 
   // Set syncing FIRST to block any other sync triggers during reset
+  syncStartedAt = Date.now();
   syncStore.setSyncing('pulling');
 
   // Now reset state (keeps isSyncing true via setSyncing above)
@@ -24,11 +51,9 @@ export async function forceFullResync(): Promise<void> {
     await database.unsafeResetDatabase();
   });
 
-  // Clear persisted lastSyncAt so bootstrap does a full pull
-  syncStore.reset();
-
-  // Immediately re-acquire the syncing lock before any re-render can trigger
-  useSyncStore.getState().setSyncing('pulling');
+  // Clear persisted lastSyncAt but keep isSyncing=true to prevent
+  // concurrent bootstrap triggers from re-renders between reset and sync
+  syncStore.reset(true);
 
   // Run bootstrap (it will skip its own isSyncing guard since we already set it)
   const authStore = useAuthStore.getState();
@@ -64,8 +89,14 @@ export async function forceFullResync(): Promise<void> {
     const timestamp = Math.floor(Date.now() / 1000);
     useSyncStore.getState().setSyncSuccess(timestamp);
   } catch (error: any) {
-    useSyncStore.getState().setSyncError(error.message || 'Reset sync failed');
+    if (isNetworkError(error)) {
+      useSyncStore.getState().setSyncing('idle');
+    } else {
+      useSyncStore.getState().setSyncError(error.message || 'Reset sync failed');
+    }
     throw error;
+  } finally {
+    syncStartedAt = null;
   }
 }
 
@@ -84,6 +115,9 @@ export async function runSync(): Promise<void> {
 
   if (!authStore.isAuthenticated) return;
 
+  // Recover from a stuck sync (e.g. app was killed mid-sync)
+  recoverStuckSync();
+
   // If already syncing, flag for one re-run after current sync completes
   if (syncStore.isSyncing) {
     pendingSyncRequest = true;
@@ -97,6 +131,7 @@ export async function runSync(): Promise<void> {
   const storeId = authStore.store.id;
 
   try {
+    syncStartedAt = Date.now();
     syncStore.setSyncing('pulling');
 
     // Fetch expected record counts for progress tracking.
@@ -148,9 +183,16 @@ export async function runSync(): Promise<void> {
     const timestamp = Math.floor(Date.now() / 1000);
     syncStore.setSyncSuccess(timestamp);
   } catch (error: any) {
-    syncStore.setSyncError(error.message || 'Sync failed');
+    // Network/offline errors are expected for an offline-first app — reset
+    // to idle silently instead of showing an error to the user.
+    if (isNetworkError(error)) {
+      useSyncStore.getState().setSyncing('idle');
+    } else {
+      syncStore.setSyncError(error.message || 'Sync failed');
+    }
     throw error;
   } finally {
+    syncStartedAt = null;
     // If a sync was requested while we were busy, run one more time
     if (pendingSyncRequest) {
       pendingSyncRequest = false;
@@ -178,8 +220,8 @@ async function markLocalRecordsSynced(): Promise<void> {
       const rec = record as any;
       // Skip records without a server_id — they were never accepted by the server
       if (!rec.serverId) continue;
-      // Skip invoices that have sync errors — they need user attention
-      if (table === 'invoices' && rec.syncErrorJson) continue;
+      // Skip records that have sync errors — they need user attention
+      if (rec.syncErrorJson) continue;
 
       updates.push(
         record.prepareUpdate((r: any) => {
@@ -208,12 +250,16 @@ export async function runBootstrapSync(): Promise<void> {
     throw new Error('No store selected. Cannot bootstrap.');
   }
 
+  // Recover from a stuck sync (e.g. app was killed mid-sync)
+  recoverStuckSync();
+
   // Guard against concurrent bootstrap calls from multiple useSync() instances
   if (syncStore.isSyncing) return;
 
   const storeId = authStore.store.id;
 
   try {
+    syncStartedAt = Date.now();
     syncStore.setSyncing('pulling');
 
     // Fetch expected record counts for progress tracking (initial sync = no last_pulled_at).
@@ -241,7 +287,13 @@ export async function runBootstrapSync(): Promise<void> {
     const timestamp = Math.floor(Date.now() / 1000);
     syncStore.setSyncSuccess(timestamp);
   } catch (error: any) {
-    syncStore.setSyncError(error.message || 'Bootstrap sync failed');
+    if (isNetworkError(error)) {
+      useSyncStore.getState().setSyncing('idle');
+    } else {
+      syncStore.setSyncError(error.message || 'Bootstrap sync failed');
+    }
     throw error;
+  } finally {
+    syncStartedAt = null;
   }
 }

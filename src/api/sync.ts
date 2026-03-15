@@ -42,6 +42,12 @@ export async function fetchSyncCounts(
   return response.data
 }
 
+/** Timeout for individual sync page fetches (ms). */
+const SYNC_PAGE_TIMEOUT_MS = 45_000;
+
+/** Timeout for push operations which may process many records server-side (ms). */
+const SYNC_PUSH_TIMEOUT_MS = 60_000;
+
 /**
  * Fetch a single page from a sync endpoint.
  * Auth token is injected by the axios interceptor.
@@ -60,7 +66,7 @@ export async function fetchSyncPage(
 
   const response = await apiClient.get<SyncEndpointResponse>(
     `/api/v1/sync/${endpoint}`,
-    { params }
+    { params, timeout: SYNC_PAGE_TIMEOUT_MS }
   )
 
   return response.data
@@ -75,7 +81,8 @@ export async function pushClients(
 ): Promise<PushEntityResult> {
   const response = await apiClient.post<PushEntityResult>(
     '/api/v1/sync/clients',
-    { store_id: storeId, changes }
+    { store_id: storeId, changes },
+    { timeout: SYNC_PUSH_TIMEOUT_MS }
   )
   return response.data
 }
@@ -94,7 +101,8 @@ export async function pushInvoices(
       store_id: storeId,
       changes,
       client_id_mappings: clientIdMappings,
-    }
+    },
+    { timeout: SYNC_PUSH_TIMEOUT_MS }
   )
   return response.data
 }
@@ -113,7 +121,8 @@ export async function pushQuotes(
       store_id: storeId,
       changes,
       client_id_mappings: clientIdMappings,
-    }
+    },
+    { timeout: SYNC_PUSH_TIMEOUT_MS }
   )
   return response.data
 }

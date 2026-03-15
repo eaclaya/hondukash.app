@@ -22,10 +22,10 @@ const SYNC_ENDPOINTS = [
 ] as const;
 
 /**
- * Optimal page sizes per endpoint (API accepts 1–2000).
- * Larger pages = fewer HTTP round trips for large datasets.
+ * Page sizes for bootstrap (initial full download).
+ * Large pages minimize HTTP round trips when pulling the entire dataset.
  */
-const ENDPOINT_PAGE_SIZES: Partial<Record<string, number>> = {
+const BOOTSTRAP_PAGE_SIZES: Partial<Record<string, number>> = {
   'invoices': 1000,
   'invoice-items': 2000,
   'quotes': 1000,
@@ -40,17 +40,57 @@ const ENDPOINT_PAGE_SIZES: Partial<Record<string, number>> = {
 };
 
 /**
+ * Page sizes for incremental syncs (delta changes since last pull).
+ * Smaller pages keep responses fast and memory-friendly — incremental
+ * syncs rarely return more than a handful of records.
+ */
+const INCREMENTAL_PAGE_SIZES: Partial<Record<string, number>> = {
+  'invoices': 200,
+  'invoice-items': 500,
+  'quotes': 200,
+  'quote-items': 500,
+  'products': 500,
+  'product-stores': 500,
+  'clients': 500,
+  'price-lists': 500,
+  'price-list-products': 500,
+  'categories': 500,
+  'tax-rates': 500,
+};
+
+/**
  * Pull adapter for WatermelonDB synchronize().
  * Fetches all entity endpoints in parallel, paginating where needed.
  * The API already returns data in WDB sync format:
  *   { changes: { table: { created, updated, deleted } }, timestamp, pagination }
  */
+/** Max concurrent endpoint fetches — bootstrap can afford more parallelism. */
+const BOOTSTRAP_CONCURRENCY = 4;
+const INCREMENTAL_CONCURRENCY = 6;
+
+/**
+ * Run async tasks with a concurrency limit.
+ * Processes items in batches of `limit`, awaiting each batch before starting the next.
+ */
+async function mapWithConcurrency<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  for (let i = 0; i < items.length; i += limit) {
+    const batch = items.slice(i, i + limit);
+    const batchResults = await Promise.all(batch.map(fn));
+    results.push(...batchResults);
+  }
+  return results;
+}
+
 export async function pullChanges(storeId: string, lastPulledAt: number | null, token?: string): Promise<SyncPullResult> {
   // Convert WDB milliseconds to API seconds
   const since = lastPulledAt ? Math.floor(lastPulledAt / 1000) : null;
+  const isBootstrap = since === null;
+  const concurrency = isBootstrap ? BOOTSTRAP_CONCURRENCY : INCREMENTAL_CONCURRENCY;
+  const pageSizes = isBootstrap ? BOOTSTRAP_PAGE_SIZES : INCREMENTAL_PAGE_SIZES;
 
-  // Fetch all endpoints in parallel
-  const results = await Promise.all(SYNC_ENDPOINTS.map((endpoint) => fetchAllPages(endpoint, storeId, since)));
+  const results = await mapWithConcurrency(SYNC_ENDPOINTS, concurrency, (endpoint) =>
+    fetchAllPages(endpoint, storeId, since, pageSizes));
 
   // Merge all entity changes into one WDB changes object
   const changes: Record<string, { created: any[]; updated: any[]; deleted: string[] }> = {};
@@ -112,15 +152,16 @@ export async function pullChanges(storeId: string, lastPulledAt: number | null, 
 async function fetchAllPages(
   endpoint: string,
   storeId: string,
-  since: number | null
+  since: number | null,
+  pageSizes: Partial<Record<string, number>>
 ): Promise<{ changes: Record<string, { created: any[]; updated: any[]; deleted: string[] }>; timestamp: number }> {
   const mergedChanges: Record<string, { created: any[]; updated: any[]; deleted: string[] }> = {};
   let cursor: string | null = null;
   let timestamp = 0;
-  const pageSize = ENDPOINT_PAGE_SIZES[endpoint];
+  const pageSize = pageSizes[endpoint];
 
   let pageCount = 0;
-  const MAX_PAGES = 500;
+  const MAX_PAGES = 100;
 
   do {
     pageCount++;

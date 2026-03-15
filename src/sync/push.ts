@@ -320,7 +320,10 @@ export async function applyPushMappings(results: PushResults): Promise<void> {
             c.isLocal = false;
           })
         );
-      } catch (e) {}
+      } catch {
+        // Record was deleted locally between push and mapping — skip
+        console.warn(`[sync:mapping] client ${localId} not found, skipping mapping`);
+      }
     }
   }
 
@@ -340,7 +343,9 @@ export async function applyPushMappings(results: PushResults): Promise<void> {
             inv.paymentJson = null;
           })
         );
-      } catch (e) {}
+      } catch {
+        console.warn(`[sync:mapping] invoice ${localId} not found, skipping mapping`);
+      }
     }
   }
 
@@ -356,7 +361,9 @@ export async function applyPushMappings(results: PushResults): Promise<void> {
             inv.isLocal = true;
           })
         );
-      } catch (e) {}
+      } catch {
+        console.warn(`[sync:mapping] invoice ${errorEntry.local_id} not found, skipping error annotation`);
+      }
     }
   }
 
@@ -374,7 +381,9 @@ export async function applyPushMappings(results: PushResults): Promise<void> {
             q.isLocal = false;
           })
         );
-      } catch (e) {}
+      } catch {
+        console.warn(`[sync:mapping] quote ${localId} not found, skipping mapping`);
+      }
     }
   }
 

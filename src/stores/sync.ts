@@ -24,7 +24,7 @@ interface SyncState {
   setTotalRecords: (total: number) => void
   addPulledRecords: (count: number, entity: string) => void
   loadLastSync: () => Promise<void>
-  reset: () => void
+  reset: (keepSyncing?: boolean) => void
 }
 
 export const useSyncStore = create<SyncState>((set) => ({
@@ -95,12 +95,12 @@ export const useSyncStore = create<SyncState>((set) => ({
     }
   },
 
-  reset: () => {
+  reset: (keepSyncing?: boolean) => {
     set({
-      status: 'idle',
+      status: keepSyncing ? 'pulling' : 'idle',
       lastSyncAt: null,
       error: null,
-      isSyncing: false,
+      isSyncing: keepSyncing ?? false,
       totalRecords: null,
       pulledRecords: 0,
       currentEntity: null,
