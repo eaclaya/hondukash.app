@@ -237,7 +237,7 @@ export default function InvoiceDetailScreen() {
                 )
               })
               showToast(t('common.success'), 'success')
-              runSync().catch(() => {})
+              runSync().catch((e) => console.warn('[sync] post-action sync failed:', e.message))
               // Navigate to the new quote detail
               if (newQuoteId) {
                 router.replace(`/(tabs)/invoices/quote/${newQuoteId}`)
@@ -274,7 +274,7 @@ export default function InvoiceDetailScreen() {
               })
               useInvoiceDraftStore.getState().reset()
               showToast(t('common.deleted'), 'success')
-              runSync().catch(() => {})
+              runSync().catch((e) => console.warn('[sync] post-action sync failed:', e.message))
               router.back()
             } catch (error) {
               if (__DEV__) console.warn('Failed to delete invoice:', error)

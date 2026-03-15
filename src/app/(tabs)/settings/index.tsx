@@ -14,7 +14,7 @@ import type { Colors, ThemeMode } from '@/theme';
 
 export default function SettingsScreen() {
   const { user, store, stores, tenant } = useAuthStore();
-  const { sync, bootstrap, status, lastSyncAt, isSyncing, error } = useSync();
+  const { sync, bootstrap, forceFullResync, status, lastSyncAt, isSyncing, error } = useSync();
   const { isConnected } = useNetworkStatus();
   const { override, setOverride } = useNetworkOverride();
   const { logout } = useAuth();
@@ -50,10 +50,7 @@ export default function SettingsScreen() {
           }
           setIsResetting(true);
           try {
-            await database.write(async () => {
-              await database.unsafeResetDatabase();
-            });
-            await bootstrap();
+            await forceFullResync();
             Alert.alert(t('common.success'), t('settings.resetSuccess'));
           } catch {
             Alert.alert(t('common.error'), t('settings.resetFailed'));

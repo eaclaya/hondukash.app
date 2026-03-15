@@ -59,7 +59,7 @@ export default function ClientDetailScreen() {
               await database.write(async () => {
                 await client!.markAsDeleted()
               })
-              runSync().catch(() => {})
+              runSync().catch((e) => console.warn('[sync] post-action sync failed:', e.message))
               router.back()
             } catch (error) {
               if (__DEV__) console.warn('Failed to delete client:', error)

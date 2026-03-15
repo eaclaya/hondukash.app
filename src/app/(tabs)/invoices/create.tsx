@@ -1661,7 +1661,7 @@ export default function CreateInvoiceScreen() {
       draft.reset();
       showToast(t('common.success'), 'success');
       if (isConnected) {
-        runSync().catch(() => {});
+        runSync().catch((e) => console.warn('[sync] post-save sync failed:', e.message));
       }
       router.replace('/(tabs)/invoices');
     } catch (error) {

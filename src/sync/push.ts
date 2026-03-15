@@ -62,9 +62,17 @@ export async function pushChanges(storeId: string, changes: SyncDatabaseChangeSe
 
   // Step 2: Push invoices with items and client id mappings
   if (hasChanges(c.invoices)) {
+    // Merge all invoices then split by server_id presence.
+    // Records without server_id MUST go in `created` so the server returns id_mappings.
+    // WDB may put them in `updated` after a failed 422 re-dirties the record.
+    const allInvoices = [...(c.invoices?.created || []), ...(c.invoices?.updated || [])];
+    const formatted = await Promise.all(allInvoices.map((inv: any) => formatInvoiceForPush(inv, clientIdMappings)));
+    const newInvoices = formatted.filter((inv: any) => !inv.id || inv.id === inv.local_id);
+    const existingInvoices = formatted.filter((inv: any) => inv.id && inv.id !== inv.local_id);
+    if (__DEV__) console.log(`[sync:push] Pushing ${formatted.length} invoice(s) (${newInvoices.length} new, ${existingInvoices.length} updated)`);
     const invoiceChanges = {
-      created: (c.invoices?.created || []).map((inv: any) => formatInvoiceForPush(inv, c, clientIdMappings)),
-      updated: (c.invoices?.updated || []).map((inv: any) => formatInvoiceForPush(inv, c, clientIdMappings)),
+      created: newInvoices,
+      updated: existingInvoices,
       deleted: c.invoices?.deleted || []
     };
 
@@ -76,9 +84,13 @@ export async function pushChanges(storeId: string, changes: SyncDatabaseChangeSe
 
   // Step 3: Push quotes with items and client id mappings
   if (hasChanges(c.quotes)) {
+    const allQuotes = [...(c.quotes?.created || []), ...(c.quotes?.updated || [])];
+    const formatted = await Promise.all(allQuotes.map((q: any) => formatQuoteForPush(q, clientIdMappings)));
+    const newQuotes = formatted.filter((q: any) => !q.id || q.id === q.local_id);
+    const existingQuotes = formatted.filter((q: any) => q.id && q.id !== q.local_id);
     const quoteChanges = {
-      created: (c.quotes?.created || []).map((q: any) => formatQuoteForPush(q, c, clientIdMappings)),
-      updated: (c.quotes?.updated || []).map((q: any) => formatQuoteForPush(q, c, clientIdMappings)),
+      created: newQuotes,
+      updated: existingQuotes,
       deleted: c.quotes?.deleted || []
     };
 
@@ -92,22 +104,31 @@ export async function pushChanges(storeId: string, changes: SyncDatabaseChangeSe
 }
 
 /**
- * Wrap a push call with detailed error logging for 422s.
- * For validation errors (422) that return a structured body with ok/errors,
- * return the response instead of throwing so partial successes are preserved.
+ * Wrap a push call so it NEVER throws — synchronize() must always complete
+ * so that successful entities aren't blocked by one failing entity.
+ *
+ * Returns the server response on success/422, or a safe empty result on any
+ * other error (network, 500, etc.) so the sync cycle can continue.
  */
-async function safePush<T>(fn: () => Promise<T>, entity: string): Promise<T> {
+async function safePush(fn: () => Promise<PushEntityResult>, entity: string): Promise<PushEntityResult> {
   try {
     return await fn();
   } catch (error: any) {
     const status = error.response?.status;
     const data = error.response?.data;
-    // If the server returned a structured validation error with id_mappings/errors,
-    // return it instead of throwing so we can apply partial mappings + store errors.
+
+    // Structured validation error (422 with id_mappings) — return it for partial success handling
     if (status === 422 && data && typeof data === 'object' && 'id_mappings' in data) {
-      return data as T;
+      console.warn(`[sync:push] ${entity} validation error (422):`, JSON.stringify(data.errors ?? data));
+      return data as PushEntityResult;
     }
-    throw error;
+
+    // Any other error — log it and return a safe empty result.
+    // This prevents synchronize() from throwing, which would cause WDB to
+    // preserve dirty state (good) BUT the error gets swallowed by .catch(() => {})
+    // at every call site, leaving the user with no visibility.
+    console.warn(`[sync:push] ${entity} push failed (${status ?? 'network'}):`, error.message);
+    return { ok: false, id_mappings: {} };
   }
 }
 
@@ -159,12 +180,19 @@ function formatClientForPush(client: any): any {
   return data;
 }
 
-function formatInvoiceForPush(invoice: any, allChanges: AnyChanges, clientIdMappings: Record<string, string>): any {
-  // With sendCreatedAsUpdated, new items land in `updated` not `created`.
-  // Merge both arrays to capture all items belonging to this invoice.
-  const invoiceItems = [...(allChanges.invoice_items?.created || []), ...(allChanges.invoice_items?.updated || [])]
-    .filter((item: any) => item.invoice_id === invoice.id)
-    .map(formatInvoiceItemForPush);
+/**
+ * Format an invoice for push, always querying the DB for items.
+ * Never relies on the changeset for items — after a 422, WDB marks items as
+ * synced even though the push failed, so they disappear from the changeset
+ * on subsequent syncs.
+ */
+async function formatInvoiceForPush(invoice: any, clientIdMappings: Record<string, string>): Promise<any> {
+  // Always query the DB for the invoice's current items
+  const dbItems = await database
+    .get('invoice_items')
+    .query(Q.where('invoice_id', invoice.id))
+    .fetch();
+  const invoiceItems = dbItems.map((item: any) => formatInvoiceItemForPush(item._raw));
 
   // Resolve client_id: WDB local id → server UUID
   const resolvedClientId = clientIdMappings[invoice.client_id] || invoice.client_id;
@@ -212,21 +240,26 @@ function formatInvoiceItemForPush(item: any): any {
   };
 }
 
-function formatQuoteForPush(quote: any, allChanges: AnyChanges, clientIdMappings: Record<string, string>): any {
-  // With sendCreatedAsUpdated, new items land in `updated` not `created`.
-  const quoteItems = [...(allChanges.quote_items?.created || []), ...(allChanges.quote_items?.updated || [])]
-    .filter((item: any) => item.quote_id === quote.id)
-    .map((item: any) => ({
-      product_id: item.product_id,
-      sku: item.sku,
-      description: item.description,
-      quantity: item.quantity,
-      unit_price: item.unit_price,
-      discount_amount: item.discount_amount,
-      tax_amount: item.tax_amount,
-      total: item.total,
-      applied_rules_json: item.applied_rules_json
-    }));
+/**
+ * Format a quote for push, always querying the DB for items.
+ * Same rationale as formatInvoiceForPush — changeset items can be lost after 422s.
+ */
+async function formatQuoteForPush(quote: any, clientIdMappings: Record<string, string>): Promise<any> {
+  const dbItems = await database
+    .get('quote_items')
+    .query(Q.where('quote_id', quote.id))
+    .fetch();
+  const quoteItems = dbItems.map((item: any) => ({
+    product_id: item._raw.product_id,
+    sku: item._raw.sku,
+    description: item._raw.description,
+    quantity: item._raw.quantity,
+    unit_price: item._raw.unit_price,
+    discount_amount: item._raw.discount_amount,
+    tax_amount: item._raw.tax_amount,
+    total: item._raw.total,
+    applied_rules_json: item._raw.applied_rules_json,
+  }));
 
   // Resolve client_id: WDB local id → server UUID
   const resolvedClientId = clientIdMappings[quote.client_id] || quote.client_id;
@@ -243,7 +276,7 @@ function formatQuoteForPush(quote: any, allChanges: AnyChanges, clientIdMappings
     notes: quote.notes,
     tags: quote.tags_json ? JSON.parse(quote.tags_json) : [],
     meta: quote.meta_json ? JSON.parse(quote.meta_json) : {},
-    items: quoteItems
+    items: quoteItems,
   };
 }
 

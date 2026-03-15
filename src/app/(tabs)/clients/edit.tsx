@@ -159,7 +159,7 @@ export default function EditClientScreen() {
 
       showToast(t('common.success'), 'success')
       if (isConnected) {
-        runSync().catch(() => {})
+        runSync().catch((e) => console.warn('[sync] post-save sync failed:', e.message))
       }
       router.back()
     } catch (error) {

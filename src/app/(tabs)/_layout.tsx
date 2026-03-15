@@ -26,14 +26,18 @@ export default function TabLayout() {
   const { sync } = useSync()
   const isSyncing = useSyncStore((s) => s.isSyncing)
   const lastSyncAt = useSyncStore((s) => s.lastSyncAt)
-  const isInitialSync = lastSyncAt === null
+  const hasLoadedLastSync = useSyncStore((s) => s.hasLoadedLastSync)
+  const isInitialSync = hasLoadedLastSync && lastSyncAt === null
 
   // Auto-trigger initial sync when the tabs mount for the first time
   useEffect(() => {
     if (isInitialSync && !isSyncing) {
       sync()
     }
-  }, [])
+  }, [isInitialSync])
+
+  // Wait for persisted sync state to load before deciding what to show
+  if (!hasLoadedLastSync) return null
 
   // Show full-screen sync progress until the first sync completes
   if (isInitialSync) {

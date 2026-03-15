@@ -9,6 +9,8 @@ interface SyncState {
   lastSyncAt: number | null
   error: string | null
   isSyncing: boolean
+  /** Whether loadLastSync() has completed (prevents flash of sync overlay on re-login) */
+  hasLoadedLastSync: boolean
 
   // Progress tracking
   totalRecords: number | null
@@ -30,6 +32,7 @@ export const useSyncStore = create<SyncState>((set) => ({
   lastSyncAt: null,
   error: null,
   isSyncing: false,
+  hasLoadedLastSync: false,
   totalRecords: null,
   pulledRecords: 0,
   currentEntity: null,
@@ -83,10 +86,12 @@ export const useSyncStore = create<SyncState>((set) => ({
     try {
       const stored = await SecureStore.getItemAsync(LAST_SYNC_KEY)
       if (stored) {
-        set({ lastSyncAt: Number(stored) })
+        set({ lastSyncAt: Number(stored), hasLoadedLastSync: true })
+      } else {
+        set({ hasLoadedLastSync: true })
       }
     } catch {
-      // Ignore
+      set({ hasLoadedLastSync: true })
     }
   },
 

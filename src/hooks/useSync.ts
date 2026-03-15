@@ -32,7 +32,9 @@ export function useSync() {
       } else {
         await runSync();
       }
-    } catch (e) {}
+    } catch (e: any) {
+      console.warn('[sync] sync failed:', e.message);
+    }
   }, []);
 
   // Sync on reconnect
