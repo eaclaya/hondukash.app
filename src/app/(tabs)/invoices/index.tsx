@@ -83,7 +83,8 @@ export default function InvoicesScreen() {
         const sorted = [...records].sort((a, b) => {
           if (a.issueDate > b.issueDate) return -1
           if (a.issueDate < b.issueDate) return 1
-          return 0
+          // Same issue date: newest created first
+          return (b._raw.created_at as number) - (a._raw.created_at as number)
         })
         setDocuments(sorted.map((inv) => ({
           id: inv.id,
@@ -129,7 +130,8 @@ export default function InvoicesScreen() {
         const sorted = [...records].sort((a, b) => {
           if (a.issueDate > b.issueDate) return -1
           if (a.issueDate < b.issueDate) return 1
-          return 0
+          // Same issue date: newest created first
+          return (b._raw.created_at as number) - (a._raw.created_at as number)
         })
         setDocuments(sorted.map((q) => ({
           id: q.id,

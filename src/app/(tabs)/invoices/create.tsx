@@ -1505,6 +1505,9 @@ export default function CreateInvoiceScreen() {
     const editingId = draft.editingInvoiceId;
 
     try {
+      let savedId = '';
+      let savedType = 'invoice' as string;
+
       await database.write(async () => {
         if (editingId) {
           // Edit mode: update existing invoice
@@ -1565,6 +1568,9 @@ export default function CreateInvoiceScreen() {
               ii.priceListId = item.priceListId;
             });
           }
+
+          savedId = editingId;
+          savedType = 'invoice';
         } else if (draft.documentType === 'quote') {
           // Create mode: new quote
           const now = new Date();
@@ -1597,6 +1603,9 @@ export default function CreateInvoiceScreen() {
               qi.total = item.total;
             });
           }
+
+          savedId = quote.id;
+          savedType = 'quote';
         } else {
           // Create mode: new invoice
           const now = new Date();
@@ -1655,6 +1664,9 @@ export default function CreateInvoiceScreen() {
               ii.priceListId = item.priceListId;
             });
           }
+
+          savedId = invoice.id;
+          savedType = 'invoice';
         }
       });
 
@@ -1663,7 +1675,11 @@ export default function CreateInvoiceScreen() {
       if (isConnected) {
         runSync().catch((e) => console.warn('[sync] post-save sync failed:', e.message));
       }
-      router.replace('/(tabs)/invoices');
+      if (savedType === 'quote') {
+        router.replace(`/(tabs)/invoices/quote/${savedId}`);
+      } else {
+        router.replace(`/(tabs)/invoices/${savedId}`);
+      }
     } catch (error) {
       if (__DEV__) console.warn('Failed to save invoice:', error);
       Alert.alert(t('common.error'), draft.documentType === 'quote' ? t('createInvoice.saveQuoteFailed') : t('createInvoice.saveFailed'));

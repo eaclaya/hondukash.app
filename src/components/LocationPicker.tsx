@@ -36,7 +36,8 @@ export default function LocationPicker({ value, onChange, readOnly = false, onSc
   const styles = useMemo(() => createStyles(colors), [colors])
   const { isConnected } = useNetworkStatus()
   const cameraRef = useRef<Camera>(null)
-  const [isPinning, setIsPinning] = useState(false)
+  const [isLocating, setIsLocating] = useState(false)
+  const [isSavingPin, setIsSavingPin] = useState(false)
 
   // When no saved coords, pin the device's current location by default
   useEffect(() => {
@@ -61,8 +62,29 @@ export default function LocationPicker({ value, onChange, readOnly = false, onSc
     return () => { cancelled = true }
   }, [value, readOnly])
 
-  const handlePinLocation = useCallback(async () => {
-    setIsPinning(true)
+  const handleRecenter = useCallback(async () => {
+    setIsLocating(true)
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync()
+      if (status !== 'granted') {
+        Alert.alert(t('common.error'), t('clients.locationPermissionDenied'))
+        return
+      }
+      const pos = await Location.getCurrentPositionAsync({})
+      cameraRef.current?.setCamera({
+        centerCoordinate: [pos.coords.longitude, pos.coords.latitude],
+        zoomLevel: PIN_ZOOM,
+        animationDuration: 400,
+      })
+    } catch {
+      Alert.alert(t('common.error'), t('clients.locationError'))
+    } finally {
+      setIsLocating(false)
+    }
+  }, [t])
+
+  const handleSavePin = useCallback(async () => {
+    setIsSavingPin(true)
     try {
       const { status } = await Location.requestForegroundPermissionsAsync()
       if (status !== 'granted') {
@@ -82,7 +104,7 @@ export default function LocationPicker({ value, onChange, readOnly = false, onSc
     } catch {
       Alert.alert(t('common.error'), t('clients.locationError'))
     } finally {
-      setIsPinning(false)
+      setIsSavingPin(false)
     }
   }, [onChange, t])
 
@@ -106,7 +128,6 @@ export default function LocationPicker({ value, onChange, readOnly = false, onSc
     ? [value.lng, value.lat]
     : DEFAULT_CENTER
   const zoomLevel = value ? PIN_ZOOM : DEFAULT_ZOOM
-  const buttonLabel = value ? t('clients.repinLocation') : t('clients.pinLocation')
 
   return (
     <View>
@@ -163,22 +184,40 @@ export default function LocationPicker({ value, onChange, readOnly = false, onSc
         </Text>
       )}
       {!readOnly && (
-        <TouchableOpacity
-          style={value ? styles.repinButton : styles.pinButton}
-          onPress={handlePinLocation}
-          disabled={isPinning}
-          activeOpacity={0.8}
-          accessibilityRole="button"
-          accessibilityLabel={buttonLabel}
-        >
-          {isPinning ? (
-            <ActivityIndicator size="small" color={value ? colors.text : colors.primaryText} />
-          ) : (
-            <Text style={value ? styles.repinButtonText : styles.pinButtonText}>
-              {buttonLabel}
-            </Text>
-          )}
-        </TouchableOpacity>
+        <View style={styles.buttonRow}>
+          <TouchableOpacity
+            style={styles.recenterButton}
+            onPress={handleRecenter}
+            disabled={isLocating}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={t('clients.recenterMap')}
+          >
+            {isLocating ? (
+              <ActivityIndicator size="small" color={colors.text} />
+            ) : (
+              <Text style={styles.recenterButtonText}>
+                {t('clients.recenterMap')}
+              </Text>
+            )}
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.savePinButton}
+            onPress={handleSavePin}
+            disabled={isSavingPin}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={t('clients.savePin')}
+          >
+            {isSavingPin ? (
+              <ActivityIndicator size="small" color={colors.primaryText} />
+            ) : (
+              <Text style={styles.savePinButtonText}>
+                {t('clients.savePin')}
+              </Text>
+            )}
+          </TouchableOpacity>
+        </View>
       )}
     </View>
   )
@@ -192,13 +231,33 @@ const createStyles = (c: Colors) =>
       fontStyle: 'italic',
       paddingVertical: 4,
     },
-    pinButton: {
-      backgroundColor: c.primary,
+    buttonRow: {
+      flexDirection: 'row',
+      gap: 10,
+      marginTop: 8,
+    },
+    recenterButton: {
+      flex: 1,
+      backgroundColor: c.card,
       borderRadius: 10,
-      paddingVertical: 14,
+      borderWidth: 1,
+      borderColor: c.border,
+      paddingVertical: 12,
       alignItems: 'center',
     },
-    pinButtonText: {
+    recenterButtonText: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: c.text,
+    },
+    savePinButton: {
+      flex: 1,
+      backgroundColor: c.primary,
+      borderRadius: 10,
+      paddingVertical: 12,
+      alignItems: 'center',
+    },
+    savePinButtonText: {
       fontSize: 14,
       fontWeight: '600',
       color: c.primaryText,
@@ -227,19 +286,5 @@ const createStyles = (c: Colors) =>
       color: c.textSecondary,
       marginTop: 6,
       textAlign: 'center',
-    },
-    repinButton: {
-      backgroundColor: c.card,
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: c.border,
-      paddingVertical: 12,
-      alignItems: 'center',
-      marginTop: 8,
-    },
-    repinButtonText: {
-      fontSize: 14,
-      fontWeight: '600',
-      color: c.text,
     },
   })

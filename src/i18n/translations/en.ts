@@ -228,6 +228,8 @@ const en: Translations = {
     location: 'Location',
     pinLocation: 'Pin Current Location',
     repinLocation: 'Re-pin Location',
+    recenterMap: 'Re-center',
+    savePin: 'Save Pin',
     locationSaved: 'Location saved',
     locationPermissionDenied: 'Location permission was denied',
     locationError: 'Could not get location. Try again.',

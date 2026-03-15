@@ -226,6 +226,8 @@ const es = {
     location: 'Ubicación',
     pinLocation: 'Fijar Ubicación Actual',
     repinLocation: 'Re-fijar Ubicación',
+    recenterMap: 'Re-centrar',
+    savePin: 'Guardar Pin',
     locationSaved: 'Ubicación guardada',
     locationPermissionDenied: 'Permiso de ubicación denegado',
     locationError: 'No se pudo obtener la ubicación. Intente de nuevo.',
