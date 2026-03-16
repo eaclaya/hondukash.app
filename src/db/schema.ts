@@ -1,7 +1,7 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb'
 
 export default appSchema({
-  version: 7,
+  version: 8,
   tables: [
     tableSchema({
       name: 'products',
@@ -78,6 +78,7 @@ export default appSchema({
         { name: 'sync_error_json', type: 'string', isOptional: true },
         { name: 'payment_json', type: 'string', isOptional: true },
         { name: 'price_list_id', type: 'string', isOptional: true },
+        { name: 'server_created_at', type: 'number', isOptional: true },
       ],
     }),
     tableSchema({
@@ -120,6 +121,7 @@ export default appSchema({
         { name: 'tags_json', type: 'string', isOptional: true },
         { name: 'meta_json', type: 'string', isOptional: true },
         { name: 'is_local', type: 'boolean' },
+        { name: 'server_created_at', type: 'number', isOptional: true },
       ],
     }),
     tableSchema({

@@ -210,6 +210,7 @@ export default function InvoiceDetailScreen() {
                   q.tagsJson = invoice.tagsJson
                   q.metaJson = invoice.metaJson
                   q.isLocal = true
+                  q.serverCreatedAt = Date.now()
                 })
                 newQuoteId = quote.id
 

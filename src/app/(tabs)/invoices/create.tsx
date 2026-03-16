@@ -1588,6 +1588,7 @@ export default function CreateInvoiceScreen() {
             q.total = draft.total;
             q.notes = draft.notes;
             q.isLocal = true;
+            q.serverCreatedAt = Date.now();
           });
 
           for (const item of draft.items) {
@@ -1640,6 +1641,7 @@ export default function CreateInvoiceScreen() {
             inv.isLocal = true;
             inv.paymentJson = paymentData;
             inv.priceListId = draft.invoicePriceListId;
+            inv.serverCreatedAt = Date.now();
           });
 
           for (const item of draft.items) {

@@ -23,6 +23,7 @@ export default class Quote extends Model {
   @field('tags_json') tagsJson!: string | null
   @field('meta_json') metaJson!: string | null
   @field('is_local') isLocal!: boolean
+  @field('server_created_at') serverCreatedAt!: number | null
 
   @relation('clients', 'client_id') client!: any
   @children('quote_items') items!: any

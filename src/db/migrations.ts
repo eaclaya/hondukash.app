@@ -3,6 +3,23 @@ import { schemaMigrations, addColumns } from '@nozbe/watermelondb/Schema/migrati
 export default schemaMigrations({
   migrations: [
     {
+      toVersion: 8,
+      steps: [
+        addColumns({
+          table: 'invoices',
+          columns: [
+            { name: 'server_created_at', type: 'number', isOptional: true },
+          ],
+        }),
+        addColumns({
+          table: 'quotes',
+          columns: [
+            { name: 'server_created_at', type: 'number', isOptional: true },
+          ],
+        }),
+      ],
+    },
+    {
       toVersion: 7,
       steps: [
         addColumns({

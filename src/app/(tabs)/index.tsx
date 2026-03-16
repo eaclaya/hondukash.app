@@ -59,7 +59,7 @@ export default function HomeScreen() {
         const sorted = [...records].sort((a, b) => {
           if (a.issueDate > b.issueDate) return -1
           if (a.issueDate < b.issueDate) return 1
-          return 0
+          return (b.serverCreatedAt || 0) - (a.serverCreatedAt || 0)
         })
         setInvoices(sorted)
 

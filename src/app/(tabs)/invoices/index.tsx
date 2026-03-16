@@ -78,13 +78,13 @@ export default function InvoicesScreen() {
     const sub = database
       .get<Invoice>('invoices')
       .query()
-      .observeWithColumns(['status', 'invoice_number', 'server_id', 'is_local', 'total', 'sync_error_json'])
+      .observeWithColumns(['status', 'invoice_number', 'server_id', 'is_local', 'total', 'sync_error_json', 'server_created_at'])
       .subscribe(async (records) => {
         const sorted = [...records].sort((a, b) => {
           if (a.issueDate > b.issueDate) return -1
           if (a.issueDate < b.issueDate) return 1
           // Same issue date: newest created first
-          return (b._raw.created_at as number) - (a._raw.created_at as number)
+          return (b.serverCreatedAt || 0) - (a.serverCreatedAt || 0)
         })
         setDocuments(sorted.map((inv) => ({
           id: inv.id,
@@ -125,13 +125,13 @@ export default function InvoicesScreen() {
     const sub = database
       .get<Quote>('quotes')
       .query()
-      .observeWithColumns(['status', 'quote_number', 'server_id', 'is_local', 'total'])
+      .observeWithColumns(['status', 'quote_number', 'server_id', 'is_local', 'total', 'server_created_at'])
       .subscribe(async (records) => {
         const sorted = [...records].sort((a, b) => {
           if (a.issueDate > b.issueDate) return -1
           if (a.issueDate < b.issueDate) return 1
           // Same issue date: newest created first
-          return (b._raw.created_at as number) - (a._raw.created_at as number)
+          return (b.serverCreatedAt || 0) - (a.serverCreatedAt || 0)
         })
         setDocuments(sorted.map((q) => ({
           id: q.id,

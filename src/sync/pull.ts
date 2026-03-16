@@ -283,10 +283,17 @@ function sanitizeRecord(record: any, table: string): any {
 
   // Remap and normalize created_at/updated_at → server_created_at/server_updated_at
   // WatermelonDB reserves created_at/updated_at as internal column names.
-  if (table === 'clients' || table === 'products') {
+  const tablesWithServerCreatedAt = ['clients', 'products', 'invoices', 'quotes'];
+  const tablesWithServerUpdatedAt = ['clients', 'products'];
+  if (tablesWithServerCreatedAt.includes(table)) {
+    // Always strip reserved fields; only write to columns that exist in the schema
     for (const [src, dest] of [['created_at', 'server_created_at'], ['updated_at', 'server_updated_at']] as const) {
       const raw = sanitized[src];
       delete sanitized[src];
+      const hasColumn = dest === 'server_created_at'
+        ? tablesWithServerCreatedAt.includes(table)
+        : tablesWithServerUpdatedAt.includes(table);
+      if (!hasColumn) continue;
       if (raw != null) {
         let ts = typeof raw === 'string' ? new Date(raw).getTime() : Number(raw);
         if (ts > 0 && ts < 10_000_000_000) ts *= 1000;
