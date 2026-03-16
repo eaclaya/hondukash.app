@@ -1384,6 +1384,18 @@ function ConfirmStep({ onSave, onCancel, isSaving }: { onSave: () => void; onCan
           <Text style={s.grandTotalLabel}>{t('invoices.total')}</Text>
           <Text style={s.grandTotalValue}>{formatCurrency(draft.total)}</Text>
         </View>
+        {draft.documentType === 'invoice' && draft.paymentType === 'cash' && draft.cashTendered > 0 && (
+          <>
+            <View style={s.totalLine}>
+              <Text style={s.totalLineLabel}>{t('createInvoice.cashTendered')}</Text>
+              <Text style={s.totalLineValue}>{formatCurrency(draft.cashTendered)}</Text>
+            </View>
+            <View style={s.totalLine}>
+              <Text style={s.totalLineLabel}>{t('invoices.balance')}</Text>
+              <Text style={s.totalLineValue}>{formatCurrency(draft.cashTendered - draft.total)}</Text>
+            </View>
+          </>
+        )}
       </View>
 
       <TouchableOpacity

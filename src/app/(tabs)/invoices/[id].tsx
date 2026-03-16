@@ -190,6 +190,19 @@ export default function InvoiceDetailScreen() {
     draftStore.setNotes(invoice.notes)
     draftStore.setSalesmanId(invoice.salesmanId)
 
+    // Restore payment details from paymentJson
+    if (invoice.paymentJson) {
+      try {
+        const payment = JSON.parse(invoice.paymentJson)
+        if (payment.method) draftStore.setPaymentMethod(payment.method)
+        if (payment.account_id) draftStore.setPaymentAccountId(payment.account_id)
+        if (payment.reference_number) draftStore.setReferenceNumber(payment.reference_number)
+        if (payment.cash_tendered) draftStore.setCashTendered(payment.cash_tendered)
+      } catch {
+        // Invalid payment JSON, skip
+      }
+    }
+
     // Set editing mode
     useInvoiceDraftStore.setState({ editingInvoiceId: invoice.id })
 
