@@ -47,41 +47,64 @@ export default function QuoteDetailScreen() {
   const styles = useMemo(() => createStyles(colors), [colors])
   const STATUS_CONFIG = useMemo(() => getStatusConfig(t, colors), [t, colors])
   const [quote, setQuote] = useState<Quote | null>(null)
+  const [, setVersion] = useState(0)
   const [items, setItems] = useState<ItemWithProductName[]>([])
   const [clientName, setClientName] = useState<string>('')
   const { canDeleteQuote } = useFeatureAccess()
   const [isLoading, setIsLoading] = useState(true)
 
+  // Observe the quote record reactively so the view updates after sync.
+  // WatermelonDB emits the same Model reference with mutated _raw, so we
+  // bump a version counter to force React to re-render.
   useEffect(() => {
     if (!id) return
 
-    let isMounted = true
+    const sub = database
+      .get<Quote>('quotes')
+      .findAndObserve(id)
+      .subscribe({
+        next: (q) => {
+          setQuote(q)
+          setVersion((v) => v + 1)
+          setIsLoading(false)
+        },
+        error: (error) => {
+          if (__DEV__) console.warn('Failed to observe quote:', error)
+          setIsLoading(false)
+        },
+      })
 
-    async function loadQuote() {
+    return () => sub.unsubscribe()
+  }, [id])
+
+  // Load client name whenever the quote (and its clientId) changes
+  useEffect(() => {
+    if (!quote) return
+    let cancelled = false
+
+    database.get('clients').find(quote.clientId)
+      .then((client) => { if (!cancelled) setClientName((client as any).name) })
+      .catch(() => { if (!cancelled) setClientName(t('invoices.unknownClient')) })
+
+    return () => { cancelled = true }
+  }, [quote?.clientId])
+
+  // Load items whenever the quote changes
+  useEffect(() => {
+    if (!quote) return
+    let cancelled = false
+
+    async function loadItems() {
       try {
-        const q = await database.get<Quote>('quotes').find(id)
-        if (!isMounted) return
-        setQuote(q)
-
-        // Load client name
-        try {
-          const client = await database.get('clients').find(q.clientId)
-          if (isMounted) setClientName((client as any).name)
-        } catch {
-          if (isMounted) setClientName(t('invoices.unknownClient'))
-        }
-
-        // Load items
         const qItems = await database
           .get<QuoteItem>('quote_items')
           .query()
           .fetch()
 
-        const filteredItems = qItems.filter((item) => item.quoteId === q.id)
+        const filteredItems = qItems.filter((item) => item.quoteId === quote!.id)
 
-        // Load product names for items
-        const itemsWithNames: ItemWithProductName[] = []
         const allProducts = await database.get<Product>('products').query().fetch()
+        const itemsWithNames: ItemWithProductName[] = []
         for (const item of filteredItems) {
           let productName = t('invoices.unknownProduct')
           let productThumbUrl: string | null = null
@@ -96,19 +119,15 @@ export default function QuoteDetailScreen() {
           itemsWithNames.push(enriched)
         }
 
-        if (isMounted) setItems(itemsWithNames)
+        if (!cancelled) setItems(itemsWithNames)
       } catch (error) {
-        if (__DEV__) console.warn('Failed to load quote:', error)
-      } finally {
-        if (isMounted) setIsLoading(false)
+        if (__DEV__) console.warn('Failed to load quote items:', error)
       }
     }
 
-    loadQuote()
-    return () => {
-      isMounted = false
-    }
-  }, [id])
+    loadItems()
+    return () => { cancelled = true }
+  }, [quote?.id])
 
   const handleDelete = () => {
     if (!quote) return

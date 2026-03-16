@@ -50,41 +50,64 @@ export default function InvoiceDetailScreen() {
   const styles = useMemo(() => createStyles(colors), [colors])
   const STATUS_CONFIG = useMemo(() => getStatusConfig(t, colors), [t, colors])
   const [invoice, setInvoice] = useState<Invoice | null>(null)
+  const [, setVersion] = useState(0)
   const [items, setItems] = useState<ItemWithProductName[]>([])
   const [clientName, setClientName] = useState<string>('')
   const { canUpdateInvoice, canDeleteInvoice, canCreateQuote } = useFeatureAccess()
   const [isLoading, setIsLoading] = useState(true)
 
+  // Observe the invoice record reactively so the view updates after sync.
+  // WatermelonDB emits the same Model reference with mutated _raw, so we
+  // bump a version counter to force React to re-render.
   useEffect(() => {
     if (!id) return
 
-    let isMounted = true
+    const sub = database
+      .get<Invoice>('invoices')
+      .findAndObserve(id)
+      .subscribe({
+        next: (inv) => {
+          setInvoice(inv)
+          setVersion((v) => v + 1)
+          setIsLoading(false)
+        },
+        error: (error) => {
+          if (__DEV__) console.warn('Failed to observe invoice:', error)
+          setIsLoading(false)
+        },
+      })
 
-    async function loadInvoice() {
+    return () => sub.unsubscribe()
+  }, [id])
+
+  // Load client name whenever the invoice (and its clientId) changes
+  useEffect(() => {
+    if (!invoice) return
+    let cancelled = false
+
+    database.get('clients').find(invoice.clientId)
+      .then((client) => { if (!cancelled) setClientName((client as any).name) })
+      .catch(() => { if (!cancelled) setClientName(t('invoices.unknownClient')) })
+
+    return () => { cancelled = true }
+  }, [invoice?.clientId])
+
+  // Load items whenever the invoice changes
+  useEffect(() => {
+    if (!invoice) return
+    let cancelled = false
+
+    async function loadItems() {
       try {
-        const inv = await database.get<Invoice>('invoices').find(id)
-        if (!isMounted) return
-        setInvoice(inv)
-
-        // Load client name
-        try {
-          const client = await database.get('clients').find(inv.clientId)
-          if (isMounted) setClientName((client as any).name)
-        } catch {
-          if (isMounted) setClientName(t('invoices.unknownClient'))
-        }
-
-        // Load items
         const invItems = await database
           .get<InvoiceItem>('invoice_items')
           .query()
           .fetch()
 
-        const filteredItems = invItems.filter((item) => item.invoiceId === inv.id)
+        const filteredItems = invItems.filter((item) => item.invoiceId === invoice!.id)
 
-        // Load product names for items
-        const itemsWithNames: ItemWithProductName[] = []
         const allProducts = await database.get<Product>('products').query().fetch()
+        const itemsWithNames: ItemWithProductName[] = []
         for (const item of filteredItems) {
           let productName = t('invoices.unknownProduct')
           let productThumbUrl: string | null = null
@@ -99,19 +122,15 @@ export default function InvoiceDetailScreen() {
           itemsWithNames.push(enriched)
         }
 
-        if (isMounted) setItems(itemsWithNames)
+        if (!cancelled) setItems(itemsWithNames)
       } catch (error) {
-        if (__DEV__) console.warn('Failed to load invoice:', error)
-      } finally {
-        if (isMounted) setIsLoading(false)
+        if (__DEV__) console.warn('Failed to load invoice items:', error)
       }
     }
 
-    loadInvoice()
-    return () => {
-      isMounted = false
-    }
-  }, [id])
+    loadItems()
+    return () => { cancelled = true }
+  }, [invoice?.id])
 
   const handleEdit = async () => {
     if (!invoice) return
