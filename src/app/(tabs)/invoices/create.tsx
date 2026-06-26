@@ -169,7 +169,7 @@ function SelectClientStep() {
         <Text style={s.stepTitle}>{t('createInvoice.selectClient')}</Text>
         <TouchableOpacity
           style={s.quickCreateButton}
-          onPress={() => router.push('/(tabs)/clients/create')}
+          onPress={() => router.push('/(tabs)/clients/create?returnTo=invoice')}
           accessibilityRole="button"
           accessibilityLabel={t('createInvoice.newClientQuick')}
         >

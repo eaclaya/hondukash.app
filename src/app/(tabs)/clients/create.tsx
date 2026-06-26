@@ -9,8 +9,9 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  BackHandler,
 } from 'react-native'
-import { Stack, useRouter } from 'expo-router'
+import { Stack, useRouter, useLocalSearchParams } from 'expo-router'
 import { database } from '@/db'
 import { useTranslation } from '@/i18n'
 import { useConfigStore } from '@/stores/config'
@@ -22,9 +23,11 @@ import { useTheme } from '@/theme'
 import type { Colors } from '@/theme'
 import type Client from '@/db/models/Client'
 import type PriceList from '@/db/models/PriceList'
+import { useInvoiceDraftStore } from '@/stores/invoice-draft'
 
 export default function CreateClientScreen() {
   const router = useRouter()
+  const { returnTo } = useLocalSearchParams<{ returnTo?: string }>()
   const { t } = useTranslation()
   const { config } = useConfigStore()
   const { colors } = useTheme()
@@ -44,6 +47,19 @@ export default function CreateClientScreen() {
   const [isSaving, setIsSaving] = useState(false)
   const [locationCoords, setLocationCoords] = useState<{ lat: number; lng: number } | null>(null)
   const [scrollEnabled, setScrollEnabled] = useState(true)
+
+  useEffect(() => {
+    if (returnTo !== 'invoice') return
+
+    const onBackPress = () => {
+      router.back()
+      router.navigate('/(tabs)/invoices/create')
+      return true
+    }
+
+    const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress)
+    return () => subscription.remove()
+  }, [returnTo])
 
   useEffect(() => {
     database
@@ -80,8 +96,8 @@ export default function CreateClientScreen() {
         addressObj.lng = String(locationCoords.lng)
       }
 
-      await database.write(async () => {
-        await database.get<Client>('clients').create((client) => {
+      const createdClient = await database.write(async () => {
+        return await database.get<Client>('clients').create((client) => {
           client.name = name.trim()
           client.type = type
           client.taxId = taxId.trim() || null
@@ -104,7 +120,24 @@ export default function CreateClientScreen() {
       if (isConnected) {
         runSync().catch((e) => console.warn('[sync] post-save sync failed:', e.message))
       }
-      router.back()
+
+      if (returnTo === 'invoice') {
+        const draft = useInvoiceDraftStore.getState()
+        draft.setClient(
+          createdClient.id,
+          createdClient.name,
+          createdClient.priceListId,
+          createdClient.salesmanId
+        )
+        if (createdClient.priceListId) {
+          draft.setInvoicePriceList(createdClient.priceListId)
+        }
+        draft.nextStep()
+        router.back()
+        router.navigate('/(tabs)/invoices/create')
+      } else {
+        router.back()
+      }
     } catch (error) {
       if (__DEV__) console.warn('Failed to create client:', error)
       Alert.alert(t('common.error'), t('clients.createFailed'))
@@ -125,7 +158,23 @@ export default function CreateClientScreen() {
         scrollEnabled={scrollEnabled}
         nestedScrollEnabled
       >
-        <Stack.Screen options={{ title: t('clients.newClient') }} />
+        <Stack.Screen
+          options={{
+            title: t('clients.newClient'),
+            headerLeft: returnTo === 'invoice' ? () => (
+              <TouchableOpacity
+                onPress={() => {
+                  router.back()
+                  router.navigate('/(tabs)/invoices/create')
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={t('common.cancel')}
+              >
+                <Text style={styles.cancelButton}>{t('common.cancel')}</Text>
+              </TouchableOpacity>
+            ) : undefined
+          }}
+        />
 
         {/* Name */}
         <View style={styles.fieldGroup}>
@@ -526,5 +575,12 @@ const createStyles = (c: Colors) =>
       fontSize: 16,
       fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
+    },
+    cancelButton: {
+      fontSize: 16,
+      fontFamily: 'DMSans_500Medium',
+      fontWeight: '500',
+      color: c.danger,
+      paddingLeft: 4,
     },
   })
