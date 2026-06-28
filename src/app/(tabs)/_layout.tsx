@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
-import { Tabs } from 'expo-router'
+import { Tabs, useRouter } from 'expo-router'
 import { StyleSheet, View } from 'react-native'
+import { StackActions, CommonActions } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { HomeIcon, InvoicesIcon, ClientsIcon, ProductsIcon, SettingsIcon } from '@/components/TabIcons'
 import InitialSyncOverlay from '@/components/InitialSyncOverlay'
@@ -14,6 +15,7 @@ import { useSyncStore } from '@/stores/sync'
 import type { Colors } from '@/theme'
 
 export default function TabLayout() {
+  const router = useRouter()
   const { t } = useTranslation()
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
@@ -76,6 +78,40 @@ export default function TabLayout() {
           ),
           headerShown: false,
         }}
+        listeners={({ navigation }) => ({
+          tabPress: (e) => {
+            if (navigation.isFocused()) {
+              const state = navigation.getState()
+              const route = state?.routes?.[state?.index]
+              const nestedState = route?.state
+              if (nestedState) {
+                const activeRouteName = nestedState.routes[nestedState.index].name
+                if (activeRouteName !== 'index' && route?.name) {
+                  e.preventDefault()
+                  const routes = state.routes.map((r: any, idx: number) => {
+                    if (idx === state.index) {
+                      return {
+                        ...r,
+                        state: {
+                          ...r.state,
+                          index: 0,
+                          routes: [{ name: 'index' }],
+                        },
+                      }
+                    }
+                    return r
+                  })
+                  navigation.dispatch(
+                    CommonActions.reset({
+                      ...state,
+                      routes,
+                    })
+                  )
+                }
+              }
+            }
+          },
+        })}
       />
       <Tabs.Screen
         name="clients"
@@ -84,6 +120,40 @@ export default function TabLayout() {
           tabBarIcon: ({ color, focused }) => <ClientsIcon color={color} active={focused} />,
           headerShown: false,
         }}
+        listeners={({ navigation }) => ({
+          tabPress: (e) => {
+            if (navigation.isFocused()) {
+              const state = navigation.getState()
+              const route = state?.routes?.[state?.index]
+              const nestedState = route?.state
+              if (nestedState) {
+                const activeRouteName = nestedState.routes[nestedState.index].name
+                if (activeRouteName !== 'index' && route?.name) {
+                  e.preventDefault()
+                  const routes = state.routes.map((r: any, idx: number) => {
+                    if (idx === state.index) {
+                      return {
+                        ...r,
+                        state: {
+                          ...r.state,
+                          index: 0,
+                          routes: [{ name: 'index' }],
+                        },
+                      }
+                    }
+                    return r
+                  })
+                  navigation.dispatch(
+                    CommonActions.reset({
+                      ...state,
+                      routes,
+                    })
+                  )
+                }
+              }
+            }
+          },
+        })}
       />
       <Tabs.Screen
         name="products"
@@ -92,6 +162,40 @@ export default function TabLayout() {
           tabBarIcon: ({ color, focused }) => <ProductsIcon color={color} active={focused} />,
           headerShown: false,
         }}
+        listeners={({ navigation }) => ({
+          tabPress: (e) => {
+            if (navigation.isFocused()) {
+              const state = navigation.getState()
+              const route = state?.routes?.[state?.index]
+              const nestedState = route?.state
+              if (nestedState) {
+                const activeRouteName = nestedState.routes[nestedState.index].name
+                if (activeRouteName !== 'index' && route?.name) {
+                  e.preventDefault()
+                  const routes = state.routes.map((r: any, idx: number) => {
+                    if (idx === state.index) {
+                      return {
+                        ...r,
+                        state: {
+                          ...r.state,
+                          index: 0,
+                          routes: [{ name: 'index' }],
+                        },
+                      }
+                    }
+                    return r
+                  })
+                  navigation.dispatch(
+                    CommonActions.reset({
+                      ...state,
+                      routes,
+                    })
+                  )
+                }
+              }
+            }
+          },
+        })}
       />
       <Tabs.Screen
         name="settings"

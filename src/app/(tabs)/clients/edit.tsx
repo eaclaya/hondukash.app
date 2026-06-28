@@ -12,6 +12,7 @@ import {
   Platform,
 } from 'react-native'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
+import Svg, { Path } from 'react-native-svg'
 import { database } from '@/db'
 import { useTranslation } from '@/i18n'
 import { useConfigStore } from '@/stores/config'
@@ -173,7 +174,31 @@ export default function EditClientScreen() {
   if (isLoading) {
     return (
       <View style={styles.loadingContainer}>
-        <Stack.Screen options={{ title: t('clients.editClient') }} />
+        <Stack.Screen
+          options={{
+            title: t('clients.editClient'),
+            headerBackTitleVisible: false,
+            headerBackVisible: false,
+            headerLeft: () => (
+              <TouchableOpacity
+                onPress={() => router.navigate(`/(tabs)/clients/${id}`)}
+                accessibilityRole="button"
+                accessibilityLabel={t('common.back')}
+                style={{
+                  padding: 8,
+                  marginLeft: -8,
+                  backgroundColor: 'transparent',
+                  shadowColor: 'transparent',
+                  shadowOpacity: 0,
+                  shadowRadius: 0,
+                  elevation: 0,
+                }}
+              >
+                <BackArrowIcon color={colors.text} size={24} />
+              </TouchableOpacity>
+            )
+          }}
+        />
         <ActivityIndicator size="large" color={colors.primary} />
       </View>
     )
@@ -191,7 +216,31 @@ export default function EditClientScreen() {
         scrollEnabled={scrollEnabled}
         nestedScrollEnabled
       >
-        <Stack.Screen options={{ title: t('clients.editClient') }} />
+        <Stack.Screen
+          options={{
+            title: t('clients.editClient'),
+            headerBackTitleVisible: false,
+            headerBackVisible: false,
+            headerLeft: () => (
+              <TouchableOpacity
+                onPress={() => router.navigate(`/(tabs)/clients/${id}`)}
+                accessibilityRole="button"
+                accessibilityLabel={t('common.back')}
+                style={{
+                  padding: 8,
+                  marginLeft: -8,
+                  backgroundColor: 'transparent',
+                  shadowColor: 'transparent',
+                  shadowOpacity: 0,
+                  shadowRadius: 0,
+                  elevation: 0,
+                }}
+              >
+                <BackArrowIcon color={colors.text} size={24} />
+              </TouchableOpacity>
+            )
+          }}
+        />
 
         {/* Name */}
         <View style={styles.fieldGroup}>
@@ -597,3 +646,16 @@ const createStyles = (c: Colors) =>
       fontWeight: '600',
     },
   })
+
+function BackArrowIcon({ color = '#000000', size = 24 }: { color?: string; size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M15 19l-7-7 7-7"
+        stroke={color}
+        strokeWidth={2.5}
+        strokeLinejoin="round"
+      />
+    </Svg>
+  )
+}

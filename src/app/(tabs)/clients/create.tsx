@@ -12,6 +12,7 @@ import {
   BackHandler,
 } from 'react-native'
 import { Stack, useRouter, useLocalSearchParams } from 'expo-router'
+import Svg, { Path } from 'react-native-svg'
 import { database } from '@/db'
 import { useTranslation } from '@/i18n'
 import { useConfigStore } from '@/stores/config'
@@ -161,18 +162,32 @@ export default function CreateClientScreen() {
         <Stack.Screen
           options={{
             title: t('clients.newClient'),
-            headerLeft: returnTo === 'invoice' ? () => (
+            headerBackTitleVisible: false,
+            headerBackVisible: false,
+            headerLeft: () => (
               <TouchableOpacity
                 onPress={() => {
-                  router.back()
-                  router.navigate('/(tabs)/invoices/create')
+                  if (returnTo === 'invoice') {
+                    router.navigate('/(tabs)/invoices/create')
+                  } else {
+                    router.navigate('/(tabs)/clients')
+                  }
                 }}
                 accessibilityRole="button"
-                accessibilityLabel={t('common.cancel')}
+                accessibilityLabel={t('common.back')}
+                style={{
+                  padding: 8,
+                  marginLeft: -8,
+                  backgroundColor: 'transparent',
+                  shadowColor: 'transparent',
+                  shadowOpacity: 0,
+                  shadowRadius: 0,
+                  elevation: 0,
+                }}
               >
-                <Text style={styles.cancelButton}>{t('common.cancel')}</Text>
+                <BackArrowIcon color={colors.text} size={24} />
               </TouchableOpacity>
-            ) : undefined
+            )
           }}
         />
 
@@ -584,3 +599,16 @@ const createStyles = (c: Colors) =>
       paddingLeft: 4,
     },
   })
+
+function BackArrowIcon({ color = '#000000', size = 24 }: { color?: string; size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M15 19l-7-7 7-7"
+        stroke={color}
+        strokeWidth={2.5}
+        strokeLinejoin="round"
+      />
+    </Svg>
+  )
+}
