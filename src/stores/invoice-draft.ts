@@ -25,6 +25,7 @@ interface DraftItem {
   sourcePriceListId: string | null   // Which price list ultimately set the price
   hasListPrice: boolean              // Whether any price list modified the price
   appliedRulesJson: string | null    // Serialized applied pricing rules
+  belowCost?: boolean
 }
 
 export type DocumentType = 'invoice' | 'quote'

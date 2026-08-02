@@ -150,6 +150,8 @@ const en: Translations = {
     discount: 'Discount',
     tax: 'Tax',
     total: 'Total',
+    belowCostWarning: 'Price is below product cost',
+    discountExceedsThreshold: 'Discount on "{productName}" ({effective}%) exceeds the approval threshold of {threshold}% without deep discount permission.',
     notes: 'Notes',
     deleteTitle: 'Delete Invoice',
     deleteConfirm: 'Are you sure you want to delete this invoice? This cannot be undone.',

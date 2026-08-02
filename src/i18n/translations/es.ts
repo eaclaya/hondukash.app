@@ -148,6 +148,8 @@ const es = {
     discount: 'Descuento',
     tax: 'Impuesto',
     total: 'Total',
+    belowCostWarning: 'Precio por debajo del costo',
+    discountExceedsThreshold: 'El descuento en "{productName}" ({effective}%) excede el límite de aprobación del {threshold}% sin aprobación especial.',
     notes: 'Notas',
     deleteTitle: 'Eliminar Factura',
     deleteConfirm: '¿Está seguro que desea eliminar esta factura? Esta acción no se puede deshacer.',

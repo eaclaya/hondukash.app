@@ -19,7 +19,7 @@ import { Q } from '@nozbe/watermelondb';
 import { useInvoiceDraftStore } from '@/stores/invoice-draft';
 import { useAuthStore } from '@/stores/auth';
 import { useConfigStore } from '@/stores/config';
-import { formatCurrency, toISODate, calculateTaxAmount, calculateLineTotal, matchesKeywords } from '@/shared/utils';
+import { formatCurrency, toISODate, calculateTaxAmount, calculateLineTotal, getEffectiveDiscountAmount, matchesKeywords } from '@/shared/utils';
 import { calculateDiscountAmount, resolvePrice, applyPricingRules, canApplyManualDiscount } from '@/shared/utils/calculations';
 import type { PriceListInfo, PriceListProductInfo } from '@/shared/utils/calculations';
 import type PriceList from '@/db/models/PriceList';
@@ -580,6 +580,10 @@ function ReviewStep() {
   const s = useMemo(() => createStyles(colors), [colors]);
   const invoiceCfg = useConfigStore((st) => st.config?.invoices);
   const pricingCfg = useConfigStore((st) => st.config?.pricing);
+  const accountingCfg = useConfigStore((st) => st.config?.accounting);
+  const { canApplyDeepDiscount } = useFeatureAccess();
+  const taxInclusive = accountingCfg?.tax_inclusive_pricing ?? false;
+  const discountApprovalThreshold = invoiceCfg?.discount_approval_threshold ?? null;
   const DUE_DAY_OPTIONS = [15, 30, 45, 60, 90] as const;
   const [selectedDueDays, setSelectedDueDays] = useState<number | null>(null);
   const [editingDiscountIndex, setEditingDiscountIndex] = useState<number | null>(null);
@@ -791,25 +795,27 @@ function ReviewStep() {
     ]);
   };
 
-  const recalcLine = (index: number, qty: number, discountAmt: number, manualType: 'percentage' | 'fixed' | null, manualValue: number) => {
+  const recalcLine = (index: number, qty: number, manualType: 'percentage' | 'fixed' | null, manualValue: number) => {
     const item = draft.items[index];
-    const taxAmount = calculateTaxAmount(qty, item.unitPrice, discountAmt, item.taxRateValue, item.taxRateType);
-    const total = calculateLineTotal(qty, item.unitPrice, discountAmt, taxAmount);
+    const discountAmt = calculateDiscountAmount(qty, item.unitPrice, manualType, manualValue, taxInclusive, item.taxRateValue);
+    const { discountAmount: cappedDiscountAmt, belowCost } = getEffectiveDiscountAmount(qty, item.unitPrice, discountAmt, item.costPrice, canApplyDeepDiscount);
+    const taxAmount = calculateTaxAmount(qty, item.unitPrice, cappedDiscountAmt, item.taxRateValue, item.taxRateType);
+    const total = calculateLineTotal(qty, item.unitPrice, cappedDiscountAmt, taxAmount);
     draft.updateItem(index, {
       quantity: qty,
-      discountAmount: discountAmt,
+      discountAmount: cappedDiscountAmt,
       manualDiscountType: manualType,
       manualDiscountValue: manualValue,
       taxAmount,
-      total
+      total,
+      belowCost
     });
   };
 
   const handleChangeQty = (index: number, delta: number) => {
     const item = draft.items[index];
     const newQty = Math.max(1, item.quantity + delta);
-    const discountAmt = calculateDiscountAmount(newQty, item.unitPrice, item.manualDiscountType, item.manualDiscountValue);
-    recalcLine(index, newQty, discountAmt, item.manualDiscountType, item.manualDiscountValue);
+    recalcLine(index, newQty, item.manualDiscountType, item.manualDiscountValue);
   };
 
   const handleToggleDiscount = (index: number, rate: number) => {
@@ -817,11 +823,10 @@ function ReviewStep() {
     const isActive = item.manualDiscountType === discountType && item.manualDiscountValue === rate;
     if (isActive) {
       // Remove discount
-      recalcLine(index, item.quantity, 0, null, 0);
+      recalcLine(index, item.quantity, null, 0);
     } else {
       // Apply discount
-      const discountAmt = calculateDiscountAmount(item.quantity, item.unitPrice, discountType, rate);
-      recalcLine(index, item.quantity, discountAmt, discountType, rate);
+      recalcLine(index, item.quantity, discountType, rate);
     }
     setEditingDiscountIndex(null);
     setCustomDiscountValue('');
@@ -831,15 +836,14 @@ function ReviewStep() {
     const val = parseFloat(customDiscountValue);
     if (isNaN(val) || val <= 0) return;
     const item = draft.items[index];
-    const discountAmt = calculateDiscountAmount(item.quantity, item.unitPrice, discountType, val);
-    recalcLine(index, item.quantity, discountAmt, discountType, val);
+    recalcLine(index, item.quantity, discountType, val);
     setEditingDiscountIndex(null);
     setCustomDiscountValue('');
   };
 
   const handleClearDiscount = (index: number) => {
     const item = draft.items[index];
-    recalcLine(index, item.quantity, 0, null, 0);
+    recalcLine(index, item.quantity, null, 0);
     setEditingDiscountIndex(null);
     setCustomDiscountValue('');
   };
@@ -942,7 +946,7 @@ function ReviewStep() {
             {/* Discount controls */}
             {isManualDiscountAllowed(item) && discountType === 'percentage' && (
               <View style={s.discountRow}>
-                {predefinedRates.map((rate) => {
+                {predefinedRates.filter(rate => canApplyDeepDiscount || discountApprovalThreshold === null || rate <= discountApprovalThreshold).map((rate) => {
                   const isActive = item.manualDiscountType === 'percentage' && item.manualDiscountValue === rate;
                   return (
                     <TouchableOpacity
@@ -1030,6 +1034,11 @@ function ReviewStep() {
               <Text style={s.discountApplied}>
                 −{formatCurrency(item.discountAmount)} {t('invoices.discount').toLowerCase()}
               </Text>
+            )}
+            {item.belowCost && (
+              <View style={s.belowCostBadge}>
+                <Text style={s.belowCostText}>⚠️ {t('invoices.belowCostWarning')}</Text>
+              </View>
             )}
           </View>
         ))}
@@ -1497,7 +1506,7 @@ export default function CreateInvoiceScreen() {
   const { isConnected } = useNetworkStatus();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { canInvoice, canQuote } = useFeatureAccess();
+  const { canInvoice, canQuote, canApplyDeepDiscount } = useFeatureAccess();
   const [isSaving, setIsSaving] = useState(false);
 
   // Reset draft when mounting fresh (not editing)
@@ -1731,6 +1740,35 @@ export default function CreateInvoiceScreen() {
     }
   };
 
+  const handleNext = () => {
+    if (draft.step === 2) {
+      const invoiceCfg = useConfigStore.getState().config?.invoices;
+      const threshold = invoiceCfg?.discount_approval_threshold;
+      if (threshold !== undefined && threshold !== null && !canApplyDeepDiscount) {
+        for (const item of draft.items) {
+          if (item.discountAmount > 0) {
+            const lineSubtotal = item.quantity * item.unitPrice;
+            if (lineSubtotal > 0) {
+              const effectivePercent = (item.discountAmount / lineSubtotal) * 100;
+              if (effectivePercent > threshold + 0.001) {
+                Alert.alert(
+                  t('common.validation') || 'Validación',
+                  t('invoices.discountExceedsThreshold', {
+                    productName: item.productName,
+                    effective: effectivePercent.toFixed(1),
+                    threshold: String(threshold),
+                  })
+                );
+                return;
+              }
+            }
+          }
+        }
+      }
+    }
+    draft.nextStep();
+  };
+
   const renderStep = () => {
     switch (draft.step) {
       case 0:
@@ -1801,7 +1839,7 @@ export default function CreateInvoiceScreen() {
             )}
             <TouchableOpacity
               style={[styles.nextButton, !canGoNext() && styles.nextButtonDisabled]}
-              onPress={draft.nextStep}
+              onPress={handleNext}
               disabled={!canGoNext()}
               activeOpacity={0.8}
               accessibilityRole="button"
@@ -2347,6 +2385,20 @@ const createStyles = (c: Colors) =>
     },
     discountApplied: {
       fontSize: 12,
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600',
+      color: c.danger
+    },
+    belowCostBadge: {
+      marginTop: 6,
+      paddingVertical: 4,
+      paddingHorizontal: 8,
+      borderRadius: 4,
+      backgroundColor: c.danger + '20',
+      alignSelf: 'flex-start'
+    },
+    belowCostText: {
+      fontSize: 11,
       fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
       color: c.danger

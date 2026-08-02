@@ -50,6 +50,7 @@ export {
   calculateLineTotal,
   calculateSummary,
   calculateDiscountAmount,
+  getEffectiveDiscountAmount,
   isDiscountDisabled,
   resolveProductPrice,
 } from './calculations'

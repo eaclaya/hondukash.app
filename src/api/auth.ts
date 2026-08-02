@@ -19,6 +19,7 @@ export async function login(
     email,
     password,
     device_name: deviceName,
+    platform: 'mobile',
   })
   return response.data
 }
@@ -48,6 +49,7 @@ export async function qrLogin(
   const response = await apiClient.post<LoginResponse>('/api/v1/auth/qr-login', {
     token,
     device_name: deviceName,
+    platform: 'mobile',
   })
   return response.data
 }

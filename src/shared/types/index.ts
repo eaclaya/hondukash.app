@@ -56,6 +56,7 @@ export interface AppConfigInvoices {
   discount_type: 'percentage' | 'fixed'
   predefined_discount_rates: number[]
   discount_applies_to: 'listing_price' | 'base_price'
+  discount_approval_threshold: number | null
 }
 
 // ── Pricing types ─────────────────────────────────────────

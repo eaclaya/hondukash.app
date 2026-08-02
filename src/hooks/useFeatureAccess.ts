@@ -27,6 +27,7 @@ export function useFeatureAccess() {
     canUpdateInvoice: has('invoices:update'),
     canDeleteInvoice: has('invoices:delete'),
     canApplyDiscount: has('invoices:apply_discount'),
+    canApplyDeepDiscount: has('invoices:apply_deep_discount'),
 
     // Quote permissions (config + user permission)
     canViewQuotes: quotesEnabled && has('quotes:view'),

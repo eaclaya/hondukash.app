@@ -91,7 +91,9 @@ export function calculateDiscountAmount(
   quantity: number,
   unitPrice: number,
   discountType: 'percentage' | 'fixed' | null,
-  discountValue: number
+  discountValue: number,
+  taxInclusive: boolean = false,
+  taxRateValue: number = 0
 ): number {
   if (!discountType || discountValue <= 0) return 0
 
@@ -101,7 +103,35 @@ export function calculateDiscountAmount(
   }
 
   // fixed
-  return round4(discountValue)
+  let fixedAmount = discountValue
+  if (taxInclusive && taxRateValue > 0) {
+    fixedAmount = fixedAmount / (1 + taxRateValue / 100)
+  }
+  return round4(fixedAmount)
+}
+
+/**
+ * Check if discount pushes effective unit price below product's base cost.
+ * If user lacks deep discount permissions, cap the discount at (unitPrice - costPrice) * quantity.
+ * Returns the capped discount amount and a flag indicating if it was capped (belowCost).
+ */
+export function getEffectiveDiscountAmount(
+  quantity: number,
+  unitPrice: number,
+  discountAmt: number,
+  costPrice: number | null,
+  canDeepDiscount: boolean
+): { discountAmount: number; belowCost: boolean } {
+  if (costPrice === null || costPrice <= 0 || canDeepDiscount || quantity <= 0) {
+    return { discountAmount: discountAmt, belowCost: false }
+  }
+
+  const maxAllowedDiscount = Math.max((unitPrice - costPrice) * quantity, 0)
+  if (discountAmt > maxAllowedDiscount + 0.001) {
+    return { discountAmount: round4(maxAllowedDiscount), belowCost: true }
+  }
+
+  return { discountAmount: discountAmt, belowCost: false }
 }
 
 // ── Price List Resolution ─────────────────────────────────
