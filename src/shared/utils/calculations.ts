@@ -1,7 +1,7 @@
 /**
  * Calculation engine — mirrors the server-side formulas exactly.
- * All monetary values use 4 decimal places during intermediate calculation,
- * rounded to 2dp on final output.
+ * Prices keep 4 decimal places; every money figure on a line (discount, subtotal, tax, total)
+ * settles to whole cents, and document totals are sums of settled lines.
  */
 
 import type { PricingRuleConfig, PricingConditionGroup, PricingCondition } from '@/shared/types'
@@ -12,29 +12,45 @@ function round4(n: number): number {
   return Math.round(n * 10000) / 10000
 }
 
-function round2(n: number): number {
-  return Math.round(n * 100) / 100
+/**
+ * Whole cents, half away from zero, on the decimal the arithmetic meant: float noise is stripped
+ * first, since 91.30 × 1.15 is 104.99499999999999 in binary and must still settle to 105.00.
+ */
+export function cents(n: number): number {
+  if (!Number.isFinite(n)) return 0
+  const scaled = Number((Math.abs(n) * 100).toFixed(6))
+  const rounded = Math.floor(scaled) + (scaled - Math.floor(scaled) >= 0.5 ? 1 : 0)
+  return (n < 0 ? -1 : 1) * (rounded / 100)
+}
+
+function settledSubtotal(quantity: number, unitPrice: number, discountAmount: number): number {
+  return cents(Math.max(quantity * unitPrice - cents(discountAmount), 0))
 }
 
 // ── Tax & line calculations ───────────────────────────────
 
 /**
  * Calculate tax amount for a line item.
- * For percentage: tax = (quantity * unitPrice - discountAmount) * (taxRateValue / 100)
- * For fixed: tax = taxRateValue * quantity
+ * For percentage: tax on the settled subtotal; under tax-inclusive pricing the gross line settles first.
+ * For fixed: tax = taxRateValue * max(quantity, 1)
  */
 export function calculateTaxAmount(
   quantity: number,
   unitPrice: number,
   discountAmount: number,
   taxRateValue: number,
-  taxRateType: 'percentage' | 'fixed'
+  taxRateType: 'percentage' | 'fixed',
+  taxInclusive: boolean = false
 ): number {
   if (taxRateType === 'fixed') {
-    return round4(taxRateValue * quantity)
+    return cents(Math.max(taxRateValue * Math.max(quantity, 1), 0))
   }
-  const taxableAmount = quantity * unitPrice - discountAmount
-  return round4(taxableAmount * (taxRateValue / 100))
+  const net = Math.max(quantity * unitPrice - cents(discountAmount), 0)
+  const subtotal = cents(net)
+  if (taxInclusive) {
+    return Math.max(cents(cents(net * (1 + taxRateValue / 100)) - subtotal), 0)
+  }
+  return cents(subtotal * (taxRateValue / 100))
 }
 
 /**
@@ -46,8 +62,7 @@ export function calculateLineTotal(
   discountAmount: number,
   taxAmount: number
 ): number {
-  const subtotal = quantity * unitPrice - discountAmount
-  return round2(subtotal + taxAmount)
+  return cents(settledSubtotal(quantity, unitPrice, discountAmount) + cents(taxAmount))
 }
 
 /**
@@ -68,17 +83,20 @@ export function calculateSummary(
   let total = 0
 
   for (const item of items) {
-    subtotal += item.quantity * item.unitPrice - item.discountAmount
-    taxAmount += item.taxAmount
-    discountAmount += item.discountAmount
-    total += item.total
+    subtotal += settledSubtotal(item.quantity, item.unitPrice, item.discountAmount)
+    taxAmount += cents(item.taxAmount)
+    discountAmount += cents(item.discountAmount)
   }
 
+  subtotal = cents(subtotal)
+  taxAmount = cents(taxAmount)
+  total = cents(subtotal + taxAmount)
+
   return {
-    subtotal: round2(subtotal),
-    taxAmount: round2(taxAmount),
-    discountAmount: round2(discountAmount),
-    total: round2(total),
+    subtotal,
+    taxAmount,
+    discountAmount: cents(discountAmount),
+    total,
   }
 }
 
@@ -99,7 +117,7 @@ export function calculateDiscountAmount(
 
   if (discountType === 'percentage') {
     const lineSubtotal = quantity * unitPrice
-    return round4(lineSubtotal * (discountValue / 100))
+    return cents(lineSubtotal * (discountValue / 100))
   }
 
   // fixed
@@ -107,7 +125,7 @@ export function calculateDiscountAmount(
   if (taxInclusive && taxRateValue > 0) {
     fixedAmount = fixedAmount / (1 + taxRateValue / 100)
   }
-  return round4(fixedAmount)
+  return cents(fixedAmount)
 }
 
 /**
@@ -128,7 +146,7 @@ export function getEffectiveDiscountAmount(
 
   const maxAllowedDiscount = Math.max((unitPrice - costPrice) * quantity, 0)
   if (discountAmt > maxAllowedDiscount + 0.001) {
-    return { discountAmount: round4(maxAllowedDiscount), belowCost: true }
+    return { discountAmount: cents(maxAllowedDiscount), belowCost: true }
   }
 
   return { discountAmount: discountAmt, belowCost: false }

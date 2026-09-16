@@ -21,9 +21,21 @@ export interface PushResults {
  * internal markLocalChangesAsSynced.
  */
 export async function pushChanges(storeId: string, changes: SyncDatabaseChangeSet): Promise<PushResults> {
+  const results: PushResults = {};
+
+  try {
+    return await pushInOrder(storeId, changes, results);
+  } catch (error) {
+    // A failed push must throw so synchronize() leaves every record dirty, but
+    // what the server already wrote has to be mapped first or it is re-created.
+    await applyPushMappings(results);
+    throw error;
+  }
+}
+
+async function pushInOrder(storeId: string, changes: SyncDatabaseChangeSet, results: PushResults): Promise<PushResults> {
   const c = changes as unknown as AnyChanges;
   let clientIdMappings: Record<string, string> = {};
-  const results: PushResults = {};
 
   // Step 1: Push clients first to get id_mappings
   if (hasChanges(c.clients)) {
@@ -104,11 +116,9 @@ export async function pushChanges(storeId: string, changes: SyncDatabaseChangeSe
 }
 
 /**
- * Wrap a push call so it NEVER throws — synchronize() must always complete
- * so that successful entities aren't blocked by one failing entity.
- *
- * Returns the server response on success/422, or a safe empty result on any
- * other error (network, 500, etc.) so the sync cycle can continue.
+ * Run one entity's push. A structured 422 is returned for per-record handling;
+ * any other failure is rethrown, because swallowing it let synchronize() mark
+ * records the server never received as synced.
  */
 async function safePush(fn: () => Promise<PushEntityResult>, entity: string): Promise<PushEntityResult> {
   try {
@@ -123,12 +133,8 @@ async function safePush(fn: () => Promise<PushEntityResult>, entity: string): Pr
       return data as PushEntityResult;
     }
 
-    // Any other error — log it and return a safe empty result.
-    // This prevents synchronize() from throwing, which would cause WDB to
-    // preserve dirty state (good) BUT the error gets swallowed by .catch(() => {})
-    // at every call site, leaving the user with no visibility.
     console.warn(`[sync:push] ${entity} push failed (${status ?? 'network'}):`, error.message);
-    return { ok: false, id_mappings: {} };
+    throw error;
   }
 }
 
@@ -200,6 +206,7 @@ async function formatInvoiceForPush(invoice: any, clientIdMappings: Record<strin
   return {
     id: invoice.server_id || invoice.id,
     local_id: invoice.id,
+    client_uuid: invoice.id,
     client_id: resolvedClientId,
     payment_type: invoice.payment_type,
     issue_date: invoice.issue_date,
@@ -267,6 +274,7 @@ async function formatQuoteForPush(quote: any, clientIdMappings: Record<string, s
   return {
     id: quote.server_id || quote.id,
     local_id: quote.id,
+    client_uuid: quote.id,
     client_id: resolvedClientId,
     issue_date: quote.issue_date,
     expiry_date: quote.expiry_date,

@@ -23,6 +23,7 @@ interface AuthState {
   setTenantCode: (code: string) => void
   setStore: (store: StoreInfo) => void
   clearAuth: () => void
+  expireSession: () => void
   loadPersistedAuth: () => Promise<void>
   persistAuth: () => Promise<void>
 }
@@ -67,6 +68,23 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       stores: [],
       tenant: null,
       tenantCode: null,
+    })
+    SecureStore.deleteItemAsync(AUTH_STATE_KEY).catch(() => {})
+  },
+
+  /**
+   * Sign out because the server rejected the token, keeping the tenant code and
+   * leaving the local database alone so queued sales survive the re-login.
+   */
+  expireSession: () => {
+    if (!get().isAuthenticated) return
+    set({
+      isAuthenticated: false,
+      isLoading: false,
+      user: null,
+      store: null,
+      stores: [],
+      tenant: null,
     })
     SecureStore.deleteItemAsync(AUTH_STATE_KEY).catch(() => {})
   },
