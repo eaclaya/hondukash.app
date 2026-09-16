@@ -70,7 +70,9 @@ const en: Translations = {
     businessCodeMissing: 'Please enter a business code first.',
     loginFailed: 'Login failed. Please check your credentials.',
     networkError: 'Connection error. Please check your internet connection.',
-    signOutConfirm: 'Are you sure you want to sign out?'
+    signOutConfirm: 'Are you sure you want to sign out?',
+    unsyncedTitle: 'Unsynced changes',
+    unsyncedMessage: 'This device has sales or clients the server has not received yet. Signing out would delete them. Sync first, then sign out.'
   },
 
   qrScan: {
@@ -310,6 +312,7 @@ const en: Translations = {
     needOnlineReset: 'You need to be online to reset data.',
     syncFailed: 'Sync Failed',
     syncFailedMessage: 'Could not complete full sync. Please try again.',
+    unsyncedResetMessage: 'This device has sales or clients the server has not received yet. Resetting local data would delete them. Sync first, then reset.',
     resetSuccess: 'Local data has been reset and re-synced.',
     resetFailed: 'Failed to reset data. Please try again.',
     appVersion: 'HonduKash Mobile v1.0.0',

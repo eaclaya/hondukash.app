@@ -1,4 +1,4 @@
-import { synchronize, type SyncLog } from '@nozbe/watermelondb/sync';
+import { synchronize, hasUnsyncedChanges, type SyncLog } from '@nozbe/watermelondb/sync';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '@/db';
 import { pullChanges } from './pull';
@@ -199,6 +199,24 @@ export async function runSync(): Promise<void> {
       runSync().catch((e) => console.warn('[sync] pending re-sync failed:', e.message));
     }
   }
+}
+
+/**
+ * Whether the device holds anything the server has not accepted yet: a dirty
+ * record, or a document still waiting for its server id.
+ */
+export async function hasUnsyncedWork(): Promise<boolean> {
+  if (await hasUnsyncedChanges({ database })) return true;
+
+  for (const table of ['clients', 'invoices', 'quotes'] as const) {
+    const pending = await database
+      .get(table)
+      .query(Q.where('is_local', true), Q.where('server_id', null))
+      .fetchCount();
+    if (pending > 0) return true;
+  }
+
+  return false;
 }
 
 /**

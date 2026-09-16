@@ -4,11 +4,14 @@ import { useConfigStore } from '@/stores/config';
 import { login as apiLogin, logout as apiLogout, qrLogin as apiQrLogin } from '@/api/auth';
 import { getConfig } from '@/api/config';
 import { setTenantDomain, setAuthToken, clearCredentials } from '@/api/client';
+import * as SecureStore from '@/lib/storage';
 import { useSyncStore } from '@/stores/sync';
 import { database } from '@/db';
 import { useTranslation } from '@/i18n';
 import { Platform } from 'react-native';
 import type { QRLoginData } from '@/shared/types';
+
+const LAST_ACCOUNT_KEY = 'last_account';
 
 export function useAuth() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
@@ -17,6 +20,22 @@ export function useAuth() {
   const syncStore = useSyncStore();
   const configStore = useConfigStore();
   const { t } = useTranslation();
+
+  /**
+   * A session that expired keeps its local data for the same person to sync on
+   * re-login; a different account on this device starts from an empty database.
+   */
+  const claimLocalDataFor = async (tenantCode: string, userId: string) => {
+    const account = `${tenantCode}:${userId}`;
+    const previous = await SecureStore.getItemAsync(LAST_ACCOUNT_KEY);
+
+    if (previous && previous !== account) {
+      await database.write(() => database.unsafeResetDatabase());
+      syncStore.reset();
+    }
+
+    await SecureStore.setItemAsync(LAST_ACCOUNT_KEY, account);
+  };
 
   const fetchConfigAfterLogin = async () => {
     try {
@@ -41,6 +60,8 @@ export function useAuth() {
 
       // Store auth token
       await setAuthToken(response.token);
+
+      await claimLocalDataFor(qrData.domain.split('.')[0], response.user.id);
 
       // Update auth state
       auth.setTenantCode(qrData.domain.split('.')[0]);
@@ -86,6 +107,8 @@ export function useAuth() {
       // Store auth token
       await setAuthToken(response.token);
 
+      await claimLocalDataFor(auth.tenantCode, response.user.id);
+
       // Update auth state
       auth.setAuth({
         user: response.user,
@@ -119,6 +142,7 @@ export function useAuth() {
       // Ignore network errors on logout
     } finally {
       await database.write(() => database.unsafeResetDatabase());
+      await SecureStore.deleteItemAsync(LAST_ACCOUNT_KEY);
       await clearCredentials();
       auth.clearAuth();
       configStore.clearConfig();

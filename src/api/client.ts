@@ -1,6 +1,7 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import * as SecureStore from '@/lib/storage';
 import { useLocaleStore } from '@/i18n';
+import { useAuthStore } from '@/stores/auth';
 
 const TENANT_DOMAIN_KEY = 'tenant_domain';
 const AUTH_TOKEN_KEY = 'auth_token';
@@ -42,9 +43,8 @@ apiClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
     if (error.response?.status === 401) {
-      // Token expired — clear stored credentials
       await SecureStore.deleteItemAsync(AUTH_TOKEN_KEY);
-      // The auth store will detect the missing token and redirect to login
+      useAuthStore.getState().expireSession();
     }
     return Promise.reject(error);
   }

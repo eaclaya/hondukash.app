@@ -42,10 +42,6 @@ import { useFeatureAccess } from '@/hooks/useFeatureAccess';
 
 const PLACEHOLDER_IMAGE = require('@/../assets/img/placeholder.png');
 
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
-}
-
 // ---------- Step Indicator ----------
 
 function StepIndicator({ currentStep }: { currentStep: number }) {
@@ -241,6 +237,7 @@ function AddProductsStep() {
   const { colors } = useTheme();
   const s = useMemo(() => createStyles(colors), [colors]);
   const pricingCfg = useConfigStore((st) => st.config?.pricing);
+  const taxInclusive = useConfigStore((st) => st.config?.accounting?.tax_inclusive_pricing) ?? false;
   const [products, setProducts] = useState<Product[]>([]);
   const [productStores, setProductStores] = useState<ProductStore[]>([]);
   const [taxRates, setTaxRates] = useState<TaxRate[]>([]);
@@ -363,7 +360,7 @@ function AddProductsStep() {
     if (existingIndex >= 0) {
       const existing = draft.items[existingIndex];
       const newQty = existing.quantity + qty;
-      const taxAmount = calculateTaxAmount(newQty, existing.unitPrice, existing.discountAmount, existing.taxRateValue, existing.taxRateType);
+      const taxAmount = calculateTaxAmount(newQty, existing.unitPrice, existing.discountAmount, existing.taxRateValue, existing.taxRateType, taxInclusive);
       const total = calculateLineTotal(newQty, existing.unitPrice, existing.discountAmount, taxAmount);
       draft.updateItem(existingIndex, { quantity: newQty, taxAmount, total });
     } else {
@@ -390,8 +387,7 @@ function AddProductsStep() {
       }, pricingRules);
 
       const finalPrice = ruleResult.finalPrice;
-      const discountFromRules = ruleResult.totalRuleDiscount * qty;
-      const taxAmount = calculateTaxAmount(qty, finalPrice, 0, taxRateValue, taxRateType);
+      const taxAmount = calculateTaxAmount(qty, finalPrice, 0, taxRateValue, taxRateType, taxInclusive);
       const total = calculateLineTotal(qty, finalPrice, 0, taxAmount);
 
       draft.addItem({
@@ -404,7 +400,7 @@ function AddProductsStep() {
         unitPrice: finalPrice,
         baseUnitPrice: selectedProduct.basePrice,
         costPrice: ps?.cost ?? selectedProduct.baseCost,
-        discountAmount: ruleResult.appliedRules.length > 0 ? round2(discountFromRules) : 0,
+        discountAmount: 0,
         taxAmount,
         taxRate: taxRateValue,
         taxRateId: selectedProduct.taxRateId,
@@ -696,7 +692,7 @@ function ReviewStep() {
       }, pricingRules);
 
       const finalPrice = ruleResult.finalPrice;
-      const taxAmount = calculateTaxAmount(item.quantity, finalPrice, 0, item.taxRateValue, item.taxRateType);
+      const taxAmount = calculateTaxAmount(item.quantity, finalPrice, 0, item.taxRateValue, item.taxRateType, taxInclusive);
       const total = calculateLineTotal(item.quantity, finalPrice, 0, taxAmount);
 
       draft.updateItem(i, {
@@ -754,7 +750,7 @@ function ReviewStep() {
     }, pricingRules);
 
     const finalPrice = ruleResult.finalPrice;
-    const taxAmount = calculateTaxAmount(item.quantity, finalPrice, 0, item.taxRateValue, item.taxRateType);
+    const taxAmount = calculateTaxAmount(item.quantity, finalPrice, 0, item.taxRateValue, item.taxRateType, taxInclusive);
     const total = calculateLineTotal(item.quantity, finalPrice, 0, taxAmount);
 
     draft.updateItem(index, {
@@ -799,7 +795,7 @@ function ReviewStep() {
     const item = draft.items[index];
     const discountAmt = calculateDiscountAmount(qty, item.unitPrice, manualType, manualValue, taxInclusive, item.taxRateValue);
     const { discountAmount: cappedDiscountAmt, belowCost } = getEffectiveDiscountAmount(qty, item.unitPrice, discountAmt, item.costPrice, canApplyDeepDiscount);
-    const taxAmount = calculateTaxAmount(qty, item.unitPrice, cappedDiscountAmt, item.taxRateValue, item.taxRateType);
+    const taxAmount = calculateTaxAmount(qty, item.unitPrice, cappedDiscountAmt, item.taxRateValue, item.taxRateType, taxInclusive);
     const total = calculateLineTotal(qty, item.unitPrice, cappedDiscountAmt, taxAmount);
     draft.updateItem(index, {
       quantity: qty,
