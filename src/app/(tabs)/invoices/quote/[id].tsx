@@ -3,17 +3,16 @@ import {
   View,
   Text,
   ScrollView,
-  TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
   Alert,
-  Image,
 } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { database } from '@/db'
 import { showToast } from '@/components/Toast'
 import { runSync } from '@/sync/engine'
-import { formatCurrency, formatDate } from '@/shared/utils'
+import { formatDate } from '@/shared/utils'
 import { useTranslation } from '@/i18n'
 import { useTheme, type Colors } from '@/theme'
 import { useFeatureAccess } from '@/hooks/useFeatureAccess'
@@ -21,7 +20,20 @@ import type Quote from '@/db/models/Quote'
 import type QuoteItem from '@/db/models/QuoteItem'
 import type Product from '@/db/models/Product'
 
-const PLACEHOLDER_IMAGE = require('@/../assets/img/placeholder.png')
+import {
+  Badge,
+  DocumentSummary,
+  Section,
+  InfoRow,
+  ItemsSection,
+  TotalsSection,
+  NotesSection,
+  StickyActionBar,
+  ActionsSheet,
+  STICKY_BAR_HEIGHT,
+  type DocumentAction,
+} from '@/components/DocumentDetail'
+import { shareDocument, sendDocumentByWhatsApp } from '@/shared/utils/documentShare'
 
 function getStatusConfig(t: ReturnType<typeof useTranslation>['t'], c: Colors) {
   return {
@@ -50,6 +62,9 @@ export default function QuoteDetailScreen() {
   const [, setVersion] = useState(0)
   const [items, setItems] = useState<ItemWithProductName[]>([])
   const [clientName, setClientName] = useState<string>('')
+  const [clientPhone, setClientPhone] = useState<string | null>(null)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const insets = useSafeAreaInsets()
   const { canDeleteQuote } = useFeatureAccess()
   const [isLoading, setIsLoading] = useState(true)
 
@@ -83,7 +98,11 @@ export default function QuoteDetailScreen() {
     let cancelled = false
 
     database.get('clients').find(quote.clientId)
-      .then((client) => { if (!cancelled) setClientName((client as any).name) })
+      .then((client) => {
+        if (cancelled) return
+        setClientName((client as any).name)
+        setClientPhone((client as any).phone ?? null)
+      })
       .catch(() => { if (!cancelled) setClientName(t('invoices.unknownClient')) })
 
     return () => { cancelled = true }
@@ -181,136 +200,88 @@ export default function QuoteDetailScreen() {
   const status = STATUS_CONFIG[quote.status as keyof typeof STATUS_CONFIG] || STATUS_CONFIG.draft
   const displayNumber = quote.quoteNumber || t('status.draft')
 
+  const shareable = {
+    title: `${t('createInvoice.quoteType')} ${displayNumber}`,
+    clientName,
+    issueDate: quote.issueDate,
+    dueDate: quote.expiryDate,
+    items: items.map((i) => ({ name: i.productName || '', quantity: i.quantity, total: i.total })),
+    total: quote.total,
+    totalLabel: t('invoices.total'),
+  }
+
+  // Sending the quote to the client is the main job of this screen
+  const primary: DocumentAction = {
+    key: 'whatsapp',
+    label: t('invoices.sendWhatsApp'),
+    onPress: () => sendDocumentByWhatsApp(shareable, clientPhone),
+  }
+  const moreActions: DocumentAction[] = [
+    { key: 'share', label: t('invoices.shareSummary'), onPress: () => shareDocument(shareable) },
+    ...(quote.isLocal || canDeleteQuote
+      ? [{ key: 'delete', label: t('common.delete'), onPress: handleDelete, destructive: true }]
+      : []),
+  ]
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <View style={styles.container}>
       <Stack.Screen options={{ title: displayNumber }} />
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingBottom: STICKY_BAR_HEIGHT + insets.bottom + 16 }]}
+      >
+        {/* Summary — the number is the screen title, so it isn't repeated here */}
+        <DocumentSummary
+          total={quote.total}
+          title={clientName}
+          subtitle={formatDate(quote.issueDate)}
+          badges={
+            <>
+              <Badge label={status.label} bg={status.bg} color={status.color} />
+              {quote.isLocal && (
+                <Badge label={t('status.notSynced')} bg={colors.badge} color={colors.badgeText} />
+              )}
+            </>
+          }
+        />
 
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.invoiceNumber}>{displayNumber}</Text>
-        <View style={styles.headerBadges}>
-          <View style={[styles.statusBadge, { backgroundColor: status.bg }]}>
-            <Text style={[styles.statusBadgeText, { color: status.color }]}>
-              {status.label}
-            </Text>
-          </View>
-          {quote.isLocal && (
-            <View style={styles.unsyncedBadge}>
-              <Text style={styles.unsyncedBadgeText}>{t('status.notSynced')}</Text>
-            </View>
-          )}
-        </View>
-      </View>
-
-      {/* Client & Dates */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>{t('invoices.details')}</Text>
-        <View style={styles.infoCard}>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>{t('invoices.client')}</Text>
-            <Text style={styles.infoValue}>{clientName}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>{t('invoices.issueDate')}</Text>
-            <Text style={styles.infoValue}>{formatDate(quote.issueDate)}</Text>
-          </View>
+        {/* Customer / dates */}
+        <Section title={t('invoices.details')}>
+          <InfoRow label={t('invoices.client')} value={clientName} />
+          <InfoRow label={t('invoices.issueDate')} value={formatDate(quote.issueDate)} last={!quote.expiryDate} />
           {quote.expiryDate && (
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>{t('invoices.dueDate')}</Text>
-              <Text style={styles.infoValue}>{formatDate(quote.expiryDate)}</Text>
-            </View>
+            <InfoRow label={t('invoices.dueDate')} value={formatDate(quote.expiryDate)} last />
           )}
-          {quote.quoteNumber && (
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>{t('createInvoice.quoteType')} #</Text>
-              <Text style={styles.infoValue}>{quote.quoteNumber}</Text>
-            </View>
-          )}
-        </View>
-      </View>
+        </Section>
 
-      {/* Line Items */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>
-          {t('invoices.items', { count: items.length })}
-        </Text>
-        <View style={styles.infoCard}>
-          {items.length === 0 ? (
-            <Text style={styles.noDataText}>{t('invoices.noItems')}</Text>
-          ) : (
-            items.map((item, index) => (
-              <View
-                key={item.id}
-                style={[
-                  styles.itemRow,
-                  index === items.length - 1 && styles.lastItemRow,
-                ]}
-              >
-                <Image
-                  source={item.productThumbUrl ? { uri: item.productThumbUrl } : PLACEHOLDER_IMAGE}
-                  style={styles.itemImage}
-                />
-                <View style={styles.itemInfo}>
-                  <Text style={styles.itemName} numberOfLines={1}>
-                    {item.productName}
-                  </Text>
-                  <Text style={styles.itemDetails}>
-                    {item.quantity} x {formatCurrency(item.unitPrice)}
-                    {item.discountAmount > 0
-                      ? ` (-${formatCurrency(item.discountAmount)})`
-                      : ''}
-                  </Text>
-                </View>
-                <Text style={styles.itemTotal}>
-                  {formatCurrency(item.total)}
-                </Text>
-              </View>
-            ))
-          )}
-        </View>
-      </View>
+        <ItemsSection
+          items={items.map((item) => ({
+            id: item.id,
+            name: item.productName || '',
+            thumbUrl: item.productThumbUrl,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            discountAmount: item.discountAmount,
+            total: item.total,
+          }))}
+        />
 
-      {/* Totals */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>{t('invoices.totals')}</Text>
-        <View style={styles.infoCard}>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>{t('invoices.subtotal')}</Text>
-            <Text style={styles.infoValue}>
-              {formatCurrency(quote.subtotal)}
-            </Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>{t('invoices.tax')}</Text>
-            <Text style={styles.infoValue}>
-              {formatCurrency(quote.taxAmount)}
-            </Text>
-          </View>
-          <View style={[styles.infoRow, styles.totalRow]}>
-            <Text style={styles.totalLabel}>{t('invoices.total')}</Text>
-            <Text style={styles.totalValue}>
-              {formatCurrency(quote.total)}
-            </Text>
-          </View>
-        </View>
-      </View>
+        <TotalsSection subtotal={quote.subtotal} tax={quote.taxAmount} total={quote.total} />
 
-      {/* Notes */}
-      {quote.notes && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{t('invoices.notes')}</Text>
-          <View style={styles.infoCard}>
-            <Text style={styles.notesText}>{quote.notes}</Text>
-          </View>
-        </View>
-      )}
+        {quote.notes && <NotesSection notes={quote.notes} />}
+      </ScrollView>
 
-      {(quote.isLocal || canDeleteQuote) && (
-        <TouchableOpacity style={styles.deleteButton} onPress={handleDelete}>
-          <Text style={styles.deleteButtonText}>{t('common.delete')}</Text>
-        </TouchableOpacity>
-      )}
-    </ScrollView>
+      <StickyActionBar
+        primary={primary}
+        onMore={() => setMoreOpen(true)}
+        moreLabel={t('common.more')}
+      />
+      <ActionsSheet
+        visible={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        title={displayNumber}
+        actions={moreActions}
+      />
+    </View>
   )
 }
 
@@ -320,8 +291,7 @@ const createStyles = (c: Colors) => StyleSheet.create({
     backgroundColor: c.bgSecondary,
   },
   content: {
-    padding: 28,
-    paddingBottom: 40,
+    padding: 16,
   },
   loadingContainer: {
     flex: 1,
@@ -335,175 +305,5 @@ const createStyles = (c: Colors) => StyleSheet.create({
     fontWeight: '400',
     color: c.textSecondary,
     marginTop: 16,
-  },
-  header: {
-    marginBottom: 24,
-  },
-  invoiceNumber: {
-    fontSize: 28,
-    fontFamily: 'DMSans_700Bold',
-    fontWeight: '700',
-    color: c.text,
-    marginBottom: 8,
-    letterSpacing: -1.12,
-  },
-  headerBadges: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  statusBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 20,
-  },
-  statusBadgeText: {
-    fontSize: 13,
-    fontFamily: 'DMSans_600SemiBold',
-    fontWeight: '600',
-    letterSpacing: 0.66,
-  },
-  unsyncedBadge: {
-    backgroundColor: c.badge,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 20,
-  },
-  unsyncedBadgeText: {
-    fontSize: 13,
-    fontFamily: 'DMSans_600SemiBold',
-    fontWeight: '600',
-    color: c.badgeText,
-    letterSpacing: 0.66,
-  },
-  section: {
-    marginBottom: 24,
-  },
-  sectionTitle: {
-    fontSize: 11,
-    fontFamily: 'DMSans_400Regular',
-    fontWeight: '400',
-    color: c.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.88,
-    marginBottom: 12,
-  },
-  infoCard: {
-    backgroundColor: c.card,
-    borderRadius: 20,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: c.border,
-  },
-  infoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: c.borderLight,
-  },
-  infoLabel: {
-    fontSize: 14,
-    fontFamily: 'DMSans_400Regular',
-    fontWeight: '400',
-    color: c.textSecondary,
-  },
-  infoValue: {
-    fontSize: 14,
-    fontFamily: 'DMSans_500Medium',
-    fontWeight: '500',
-    color: c.text,
-    flex: 1,
-    textAlign: 'right',
-    marginLeft: 16,
-  },
-  itemRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: c.borderLight,
-  },
-  lastItemRow: {
-    borderBottomWidth: 0,
-  },
-  itemImage: {
-    width: 40,
-    height: 40,
-    borderRadius: 6,
-    backgroundColor: c.bgSecondary,
-    marginRight: 12,
-  },
-  itemInfo: {
-    flex: 1,
-    marginRight: 16,
-  },
-  itemName: {
-    fontSize: 14,
-    fontFamily: 'DMSans_600SemiBold',
-    fontWeight: '600',
-    color: c.text,
-    marginBottom: 2,
-  },
-  itemDetails: {
-    fontSize: 13,
-    fontFamily: 'DMSans_400Regular',
-    fontWeight: '400',
-    color: c.textMuted,
-  },
-  itemTotal: {
-    fontSize: 14,
-    fontFamily: 'DMSans_600SemiBold',
-    fontWeight: '600',
-    color: c.text,
-  },
-  totalRow: {
-    borderBottomWidth: 0,
-    paddingTop: 12,
-    marginTop: 4,
-    borderTopWidth: 2,
-    borderTopColor: c.border,
-  },
-  totalLabel: {
-    fontSize: 16,
-    fontFamily: 'DMSans_700Bold',
-    fontWeight: '700',
-    color: c.text,
-  },
-  totalValue: {
-    fontSize: 20,
-    fontFamily: 'DMSans_700Bold',
-    fontWeight: '700',
-    color: c.primary,
-    letterSpacing: -0.8,
-  },
-  notesText: {
-    fontSize: 14,
-    fontFamily: 'DMSans_400Regular',
-    fontWeight: '400',
-    color: c.text,
-    lineHeight: 22,
-  },
-  noDataText: {
-    fontSize: 14,
-    fontFamily: 'DMSans_400Regular',
-    fontWeight: '400',
-    color: c.textMuted,
-    fontStyle: 'italic',
-    paddingVertical: 4,
-  },
-  deleteButton: {
-    backgroundColor: c.danger,
-    borderRadius: 18,
-    padding: 18,
-    alignItems: 'center' as const,
-    marginTop: 8,
-  },
-  deleteButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontFamily: 'DMSans_600SemiBold',
-    fontWeight: '600' as const,
   },
 })

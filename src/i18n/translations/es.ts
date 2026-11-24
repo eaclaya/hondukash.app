@@ -16,7 +16,15 @@ const es = {
     remove: 'Eliminar',
     discard: 'Descartar',
     savedOffline: 'Guardado en local, se sincronizará una vez tengas conexión a internet',
-    deleted: 'Eliminado'
+    deleted: 'Eliminado',
+    filter: 'Filtrar',
+    filters: 'Filtros',
+    close: 'Cerrar',
+    clear: 'Limpiar',
+    apply: 'Aplicar',
+    scanBarcode: 'Escanear código de barras',
+    scanBarcodeHint: 'Apunte la cámara al código de barras del producto',
+    more: 'Más'
   },
 
   status: {
@@ -176,7 +184,19 @@ const es = {
     itemError: 'Artículo {index}',
     noErrors: 'No hay facturas con errores',
     convertToQuote: 'Convertir a Cotización',
-    convertToQuoteConfirm: 'Esto convertirá la factura en una cotización y eliminará la factura original. ¿Continuar?'
+    convertToQuoteConfirm: 'Esto convertirá la factura en una cotización y eliminará la factura original. ¿Continuar?',
+    syncState: 'Estado de sincronización',
+    shareSummary: 'Compartir',
+    sendWhatsApp: 'Enviar por WhatsApp',
+    viewInvoice: 'Ver factura',
+    viewQuote: 'Ver cotización',
+    convertToInvoice: 'Convertir a Factura',
+    summary: 'Resumen',
+    created: 'Factura guardada',
+    quoteCreated: 'Cotización guardada',
+    createdHint: 'Se sincronizará con el servidor cuando esté conectado.',
+    done: 'Listo',
+    issued: 'Emitida {date}'
   },
 
   clients: {
@@ -236,7 +256,17 @@ const es = {
     noLocation: 'Sin ubicación fijada',
     locationDesktopUnavailable: 'Ubicación no disponible en escritorio',
     deleteTitle: 'Eliminar Cliente',
-    deleteConfirm: '¿Está seguro que desea eliminar este cliente? Esta acción no se puede deshacer.'
+    deleteConfirm: '¿Está seguro que desea eliminar este cliente? Esta acción no se puede deshacer.',
+    tabSummary: 'Resumen',
+    tabInvoices: 'Facturas',
+    tabProducts: 'Productos',
+    outstanding: 'Saldo pendiente',
+    noClientInvoices: 'Este cliente no tiene facturas',
+    noClientProducts: 'Este cliente no ha comprado productos',
+    latestInvoice: 'Última: {number}',
+    basicInfo: 'Información Básica',
+    invoiceCount: '{count} facturas',
+    unitsBought: '{count} unidades'
   },
 
   products: {
@@ -276,7 +306,14 @@ const es = {
     salePrice: 'Precio de Venta',
     listPrices: 'Precios de Lista',
     noListPrices: 'Sin precios de lista configurados',
-    globalPrice: 'Precio Global'
+    globalPrice: 'Precio Global',
+    lowStock: 'Existencia baja',
+    available: 'Disponible',
+    sortBy: 'Ordenar por',
+    sortName: 'Nombre',
+    sortPrice: 'Precio',
+    sortStock: 'Existencia',
+    stockStatus: 'Inventario'
   },
 
   settings: {
@@ -379,7 +416,14 @@ const es = {
     paymentAccount: 'Cuenta',
     referenceNumber: 'Referencia # (opcional)',
     cashTendered: 'Efectivo Recibido',
-    referencePlaceholder: 'Referencia de cheque o transferencia...'
+    referencePlaceholder: 'Referencia de cheque o transferencia...',
+    stepOf: 'Paso {current} de {total}',
+    reviewWithTotal: 'Revisar factura · {total}',
+    confirmWithTotal: 'Confirmar factura · {total}',
+    confirmQuoteWithTotal: 'Confirmar cotización · {total}',
+    itemCount: '{count} artículo(s)',
+    recentClients: 'Clientes',
+    close: 'Cerrar'
   },
 
   time: {

@@ -2,8 +2,8 @@ import { useState, useEffect, useMemo, useCallback } from 'react'
 import {
   View,
   Text,
-  TextInput,
   FlatList,
+  ScrollView,
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
@@ -19,8 +19,16 @@ import { useSync } from '@/hooks/useSync'
 import type Invoice from '@/db/models/Invoice'
 import type Quote from '@/db/models/Quote'
 import SyncIndicator from '@/components/SyncIndicator'
+import SearchField from '@/components/SearchField'
+import BottomSheet from '@/components/BottomSheet'
+import HeaderCreateButton from '@/components/HeaderCreateButton'
 
 type DocumentType = 'invoices' | 'quotes'
+type StatusFilter = 'all' | 'pending' | 'paid' | 'draft'
+/** Sync-state filter; 'draft' keeps its old meaning (local, not yet on the server). */
+type SyncFilter = 'all' | 'draft' | 'error'
+
+const PENDING_INVOICE_STATUSES = ['sent', 'partial', 'overdue']
 
 interface ListDocument {
   id: string
@@ -67,7 +75,9 @@ export default function InvoicesScreen() {
   const [clientNames, setClientNames] = useState<Record<string, string>>({})
   const [search, setSearch] = useState('')
   const [docType, setDocType] = useState<DocumentType>(canViewInvoices ? 'invoices' : 'quotes')
-  const [filter, setFilter] = useState<'all' | 'draft' | 'error'>('all')
+  const [filter, setFilter] = useState<SyncFilter>('all')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
 
   // Subscribe to invoices
@@ -164,12 +174,24 @@ export default function InvoicesScreen() {
   // Reset sub-filter when switching document type
   useEffect(() => {
     setFilter('all')
+    setStatusFilter('all')
     setSearch('')
   }, [docType])
 
   const filteredDocuments = useMemo(() => {
     let filtered = documents
 
+    // Business status (prominent chips)
+    if (statusFilter === 'pending') {
+      filtered = filtered.filter((d) =>
+        d.type === 'invoices' ? PENDING_INVOICE_STATUSES.includes(d.status) : d.status === 'sent')
+    } else if (statusFilter === 'paid') {
+      filtered = filtered.filter((d) => d.status === 'paid')
+    } else if (statusFilter === 'draft') {
+      filtered = filtered.filter((d) => d.status === 'draft')
+    }
+
+    // Sync state (filter sheet)
     if (filter === 'draft') {
       filtered = filtered.filter((d) => d.isLocal)
     } else if (filter === 'error') {
@@ -186,14 +208,30 @@ export default function InvoicesScreen() {
     }
 
     return filtered
-  }, [documents, clientNames, search, filter])
+  }, [documents, clientNames, search, filter, statusFilter])
+
+  const canCreateCurrent = (docType === 'invoices' && canCreateInvoice) || (docType === 'quotes' && canCreateQuote)
+
+  const statusChips: { key: StatusFilter; label: string }[] = [
+    { key: 'all', label: t('invoices.all') },
+    { key: 'pending', label: t('invoices.pending') },
+    ...(docType === 'invoices' ? [{ key: 'paid' as const, label: t('status.paid') }] : []),
+    { key: 'draft', label: t('status.draft') },
+  ]
+
+  const syncOptions: { key: SyncFilter; label: string }[] = [
+    { key: 'all', label: t('invoices.all') },
+    { key: 'draft', label: t('status.local') },
+    ...(docType === 'invoices' ? [{ key: 'error' as const, label: t('common.error') }] : []),
+  ]
 
   const renderDocument = ({ item }: { item: ListDocument }) => {
     const status = STATUS_CONFIG[item.status as keyof typeof STATUS_CONFIG] || STATUS_CONFIG.draft
+    const showDue = item.type === 'invoices' && item.paymentType === 'credit' && !!item.dueDate
 
     return (
       <TouchableOpacity
-        style={styles.card}
+        style={styles.row}
         onPress={() => {
           if (item.type === 'invoices') {
             router.push(`/(tabs)/invoices/${item.id}`)
@@ -205,37 +243,33 @@ export default function InvoicesScreen() {
         accessibilityRole="button"
         accessibilityLabel={`${item.type === 'invoices' ? t('createInvoice.invoiceType') : t('createInvoice.quoteType')} ${item.displayNumber}`}
       >
-        <View style={styles.cardTop}>
-          <View style={styles.cardTitleRow}>
+        <View style={styles.rowMain}>
+          <View style={styles.rowTitleLine}>
             <Text style={styles.invoiceNumber} numberOfLines={1}>
               {item.displayNumber}
             </Text>
             {item.isLocal && (
               <View style={[styles.unsyncedDot, item.syncErrorJson && styles.errorDot]} />
             )}
+            <View style={[styles.statusBadge, { backgroundColor: status.bg }]}>
+              <Text style={[styles.statusBadgeText, { color: status.color }]} numberOfLines={1}>
+                {status.label}
+              </Text>
+            </View>
           </View>
-          <View style={[styles.statusBadge, { backgroundColor: status.bg }]}>
-            <Text style={[styles.statusBadgeText, { color: status.color }]}>
-              {status.label}
+          <Text style={styles.rowSubtitle} numberOfLines={1}>
+            {clientNames[item.clientId] || t('common.loading')}
+            <Text style={styles.rowMeta}>{'  ·  '}{formatDate(item.issueDate)}</Text>
+          </Text>
+        </View>
+        <View style={styles.rowAside}>
+          <Text style={styles.total} numberOfLines={1}>{formatCurrency(item.total)}</Text>
+          {showDue && (
+            <Text style={styles.dueDateText} numberOfLines={1}>
+              {t('invoices.due')} {formatDate(item.dueDate!)}
             </Text>
-          </View>
+          )}
         </View>
-
-        <Text style={styles.clientName}>
-          {clientNames[item.clientId] || t('common.loading')}
-        </Text>
-
-        <View style={styles.cardBottom}>
-          <Text style={styles.date}>{formatDate(item.issueDate)}</Text>
-          <Text style={styles.total}>{formatCurrency(item.total)}</Text>
-        </View>
-
-        {item.type === 'invoices' && item.paymentType === 'credit' && item.dueDate && (
-          <View style={styles.dueDateRow}>
-            <Text style={styles.dueDateLabel}>{t('invoices.due')}</Text>
-            <Text style={styles.dueDateValue}>{formatDate(item.dueDate)}</Text>
-          </View>
-        )}
       </TouchableOpacity>
     )
   }
@@ -249,7 +283,7 @@ export default function InvoicesScreen() {
           {docType === 'quotes' ? t('invoices.noQuotes') : t('invoices.noInvoices')}
         </Text>
         <Text style={styles.emptySubtitle}>
-          {search.trim()
+          {search.trim() || statusFilter !== 'all'
             ? t('invoices.noInvoicesSearch')
             : filter === 'draft'
               ? t('invoices.noDrafts')
@@ -265,82 +299,74 @@ export default function InvoicesScreen() {
 
   return (
     <View style={styles.container}>
-      <Stack.Screen options={{ title: !canViewInvoices && canViewQuotes ? t('tabs.quotes') : t('invoices.title'), headerRight: () => <SyncIndicator /> }} />
+      <Stack.Screen
+        options={{
+          title: !canViewInvoices && canViewQuotes ? t('tabs.quotes') : t('invoices.title'),
+          headerRight: () => (
+            <View style={styles.headerActions}>
+              <SyncIndicator />
+              {canCreateCurrent && (
+                <HeaderCreateButton
+                  onPress={() => router.push('/(tabs)/invoices/create')}
+                  accessibilityLabel={t('invoices.createNew')}
+                />
+              )}
+            </View>
+          ),
+        }}
+      />
 
-      {/* Document Type Toggle — only show if both features enabled */}
-      {canViewInvoices && canViewQuotes && (
-        <View style={styles.docTypeContainer}>
-          <TouchableOpacity
-            style={[styles.docTypeTab, docType === 'invoices' && styles.docTypeTabActive]}
-            onPress={() => setDocType('invoices')}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: docType === 'invoices' }}
-          >
-            <Text style={[styles.docTypeTabText, docType === 'invoices' && styles.docTypeTabTextActive]}>
-              {t('createInvoice.invoiceType')}
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.docTypeTab, docType === 'quotes' && styles.docTypeTabActive]}
-            onPress={() => setDocType('quotes')}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: docType === 'quotes' }}
-          >
-            <Text style={[styles.docTypeTabText, docType === 'quotes' && styles.docTypeTabTextActive]}>
-              {t('createInvoice.quoteType')}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      <View style={styles.searchContainer}>
-        <TextInput
-          style={styles.searchInput}
-          placeholder={t('invoices.searchPlaceholder')}
-          placeholderTextColor={colors.placeholder}
-          value={search}
-          onChangeText={setSearch}
-          autoCapitalize="none"
-          autoCorrect={false}
-          clearButtonMode="while-editing"
-          accessibilityLabel={t('invoices.searchPlaceholder')}
-        />
-      </View>
-
-      {/* Filter Chips */}
-      <View style={styles.filterContainer}>
-        <TouchableOpacity
-          style={[styles.filterChip, filter === 'all' && styles.filterChipActive]}
-          onPress={() => setFilter('all')}
-          accessibilityRole="button"
-          accessibilityState={{ selected: filter === 'all' }}
-        >
-          <Text style={[styles.filterChipText, filter === 'all' && styles.filterChipTextActive]}>
-            {t('invoices.all')}
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.filterChip, filter === 'draft' && styles.filterChipActive]}
-          onPress={() => setFilter('draft')}
-          accessibilityRole="button"
-          accessibilityState={{ selected: filter === 'draft' }}
-        >
-          <Text style={[styles.filterChipText, filter === 'draft' && styles.filterChipTextActive]}>
-            {t('status.local')}
-          </Text>
-        </TouchableOpacity>
-        {docType === 'invoices' && (
-          <TouchableOpacity
-            style={[styles.filterChip, filter === 'error' && styles.filterChipActive]}
-            onPress={() => setFilter('error')}
-            accessibilityRole="button"
-            accessibilityState={{ selected: filter === 'error' }}
-          >
-            <Text style={[styles.filterChipText, filter === 'error' && styles.filterChipTextActive]}>
-              {t('common.error')}
-            </Text>
-          </TouchableOpacity>
+      <View style={styles.listHeader}>
+        {/* Document Type Toggle — only show if both features enabled */}
+        {canViewInvoices && canViewQuotes && (
+          <View style={styles.docTypeContainer}>
+            {(['invoices', 'quotes'] as const).map((type) => (
+              <TouchableOpacity
+                key={type}
+                style={[styles.docTypeTab, docType === type && styles.docTypeTabActive]}
+                onPress={() => setDocType(type)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: docType === type }}
+              >
+                <Text style={[styles.docTypeTabText, docType === type && styles.docTypeTabTextActive]}>
+                  {type === 'invoices' ? t('createInvoice.invoiceType') : t('createInvoice.quoteType')}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
         )}
+
+        <View style={styles.searchContainer}>
+          <SearchField
+            value={search}
+            onChangeText={setSearch}
+            placeholder={t('invoices.searchPlaceholder')}
+            onFilterPress={() => setFilterSheetOpen(true)}
+            filterActive={filter !== 'all'}
+          />
+        </View>
+
+        {/* Business status chips */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterContainer}
+          keyboardShouldPersistTaps="handled"
+        >
+          {statusChips.map((chip) => (
+            <TouchableOpacity
+              key={chip.key}
+              style={[styles.filterChip, statusFilter === chip.key && styles.filterChipActive]}
+              onPress={() => setStatusFilter(chip.key)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: statusFilter === chip.key }}
+            >
+              <Text style={[styles.filterChipText, statusFilter === chip.key && styles.filterChipTextActive]}>
+                {chip.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
       </View>
 
       {isLoading ? (
@@ -355,6 +381,8 @@ export default function InvoicesScreen() {
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={renderEmpty}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           overScrollMode="never"
           refreshControl={
             <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor={colors.text} colors={[colors.text]} />
@@ -362,18 +390,25 @@ export default function InvoicesScreen() {
         />
       )}
 
-      {/* FAB — show only if user can create the current doc type */}
-      {((docType === 'invoices' && canCreateInvoice) || (docType === 'quotes' && canCreateQuote)) && (
-        <TouchableOpacity
-          style={styles.fab}
-          onPress={() => router.push('/(tabs)/invoices/create')}
-          activeOpacity={0.8}
-          accessibilityRole="button"
-          accessibilityLabel={t('invoices.createNew')}
-        >
-          <Text style={styles.fabIcon}>+</Text>
-        </TouchableOpacity>
-      )}
+      {/* Sync-state filters live here so they don't compete with business statuses */}
+      <BottomSheet visible={filterSheetOpen} onClose={() => setFilterSheetOpen(false)} title={t('common.filters')}>
+        <Text style={styles.sheetSectionTitle}>{t('invoices.syncState')}</Text>
+        <View style={styles.sheetOptions}>
+          {syncOptions.map((opt) => (
+            <TouchableOpacity
+              key={opt.key}
+              style={[styles.filterChip, filter === opt.key && styles.filterChipActive]}
+              onPress={() => { setFilter(opt.key); setFilterSheetOpen(false) }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: filter === opt.key }}
+            >
+              <Text style={[styles.filterChipText, filter === opt.key && styles.filterChipTextActive]}>
+                {opt.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </BottomSheet>
     </View>
   )
 }
@@ -383,16 +418,22 @@ const createStyles = (c: Colors) => StyleSheet.create({
     flex: 1,
     backgroundColor: c.bgSecondary,
   },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  listHeader: {
+    backgroundColor: c.bg,
+    borderBottomWidth: 1,
+    borderBottomColor: c.border,
+  },
   docTypeContainer: {
     flexDirection: 'row',
-    backgroundColor: c.bg,
-    paddingHorizontal: 28,
-    paddingTop: 12,
-    gap: 0,
+    paddingHorizontal: 16,
   },
   docTypeTab: {
     flex: 1,
-    paddingVertical: 10,
+    paddingVertical: 8,
     alignItems: 'center',
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
@@ -412,31 +453,14 @@ const createStyles = (c: Colors) => StyleSheet.create({
     fontWeight: '700',
   },
   searchContainer: {
-    paddingHorizontal: 28,
-    paddingTop: 12,
-    paddingBottom: 12,
-    backgroundColor: c.bg,
-    borderBottomWidth: 1,
-    borderBottomColor: c.border,
-  },
-  searchInput: {
-    backgroundColor: c.bgSecondary,
-    borderRadius: 16,
     paddingHorizontal: 16,
-    paddingVertical: 14,
-    fontSize: 15,
-    fontFamily: 'DMSans_400Regular',
-    fontWeight: '400',
-    color: c.text,
-    borderWidth: 1,
-    borderColor: c.border,
+    paddingTop: 10,
   },
   filterContainer: {
     flexDirection: 'row',
     gap: 8,
-    paddingHorizontal: 28,
+    paddingHorizontal: 16,
     paddingVertical: 10,
-    backgroundColor: c.bg,
   },
   filterChip: {
     paddingHorizontal: 14,
@@ -460,36 +484,35 @@ const createStyles = (c: Colors) => StyleSheet.create({
     color: c.primaryText,
   },
   listContent: {
-    padding: 28,
-    paddingBottom: 100,
-    gap: 12,
+    paddingBottom: 32,
   },
-  card: {
-    backgroundColor: c.card,
-    borderRadius: 22,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: c.border,
-  },
-  cardTop: {
+  row: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
+    minHeight: 72,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    gap: 12,
+    backgroundColor: c.bg,
+    borderBottomWidth: 1,
+    borderBottomColor: c.borderLight,
   },
-  cardTitleRow: {
+  rowMain: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
+  },
+  rowTitleLine: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    flex: 1,
-    marginRight: 12,
   },
   invoiceNumber: {
+    flexShrink: 1,
     fontSize: 15,
     fontFamily: 'DMSans_700Bold',
     fontWeight: '700',
     color: c.text,
-    flex: 1,
   },
   unsyncedDot: {
     width: 8,
@@ -501,60 +524,42 @@ const createStyles = (c: Colors) => StyleSheet.create({
     backgroundColor: c.danger,
   },
   statusBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
     borderRadius: 20,
   },
   statusBadgeText: {
-    fontSize: 12,
+    fontSize: 11,
     fontFamily: 'DMSans_600SemiBold',
     fontWeight: '600',
     letterSpacing: 0.66,
   },
-  clientName: {
-    fontSize: 14,
-    fontFamily: 'DMSans_400Regular',
-    fontWeight: '400',
-    color: c.textSecondary,
-    marginBottom: 12,
-  },
-  cardBottom: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: c.borderLight,
-  },
-  date: {
+  rowSubtitle: {
     fontSize: 13,
     fontFamily: 'DMSans_400Regular',
     fontWeight: '400',
+    color: c.textSecondary,
+  },
+  rowMeta: {
     color: c.textMuted,
   },
+  rowAside: {
+    alignItems: 'flex-end',
+    maxWidth: '45%',
+    gap: 4,
+  },
   total: {
-    fontSize: 18,
+    fontSize: 16,
     fontFamily: 'DMSans_700Bold',
     fontWeight: '700',
     color: c.primary,
-    letterSpacing: -0.8,
+    letterSpacing: -0.6,
   },
-  dueDateRow: {
-    flexDirection: 'row',
-    gap: 4,
-    marginTop: 8,
-  },
-  dueDateLabel: {
-    fontSize: 12,
-    fontFamily: 'DMSans_400Regular',
-    fontWeight: '400',
-    color: c.textMuted,
-  },
-  dueDateValue: {
-    fontSize: 12,
+  dueDateText: {
+    fontSize: 11,
     fontFamily: 'DMSans_500Medium',
     fontWeight: '500',
-    color: c.textSecondary,
+    color: c.textMuted,
   },
   loadingContainer: {
     flex: 1,
@@ -589,24 +594,19 @@ const createStyles = (c: Colors) => StyleSheet.create({
     textAlign: 'center',
     lineHeight: 20,
   },
-  fab: {
-    position: 'absolute',
-    right: 20,
-    bottom: 24,
-    width: 56,
-    height: 56,
-    borderRadius: 18,
-    backgroundColor: c.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: c.border,
-  },
-  fabIcon: {
-    fontSize: 28,
+  sheetSectionTitle: {
+    fontSize: 11,
     fontFamily: 'DMSans_400Regular',
     fontWeight: '400',
-    color: c.primaryText,
-    marginTop: -2,
+    color: c.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.88,
+    marginBottom: 10,
+  },
+  sheetOptions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 16,
   },
 })

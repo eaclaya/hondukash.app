@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, Image, RefreshControl } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, Image, RefreshControl } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { Stack, useRouter } from 'expo-router';
 import * as SecureStore from '@/lib/storage';
@@ -12,13 +12,28 @@ import { useTheme, type Colors } from '@/theme';
 import { useAuthStore } from '@/stores/auth';
 import { useSync } from '@/hooks/useSync';
 import SyncIndicator from '@/components/SyncIndicator';
+import SearchField from '@/components/SearchField';
+import BarcodeScannerModal from '@/components/BarcodeScannerModal';
+import BottomSheet from '@/components/BottomSheet';
 import type Product from '@/db/models/Product';
 import type ProductStore from '@/db/models/ProductStore';
 import type TaxRate from '@/db/models/TaxRate';
 
 type ViewMode = 'list' | 'card';
+type SortKey = 'name' | 'price' | 'stock';
+type StockFilter = 'all' | 'available' | 'low' | 'out';
+type StockStatus = 'available' | 'low' | 'out';
+
 const VIEW_MODE_KEY = 'products_view_mode';
 const PLACEHOLDER_IMAGE = require('@/../assets/img/placeholder.png');
+// Products have no reorder / min-stock field locally, so "low stock" is a fixed threshold.
+const LOW_STOCK_THRESHOLD = 5;
+
+const getStockStatus = (qty: number): StockStatus => {
+  if (qty <= 0) return 'out';
+  if (qty <= LOW_STOCK_THRESHOLD) return 'low';
+  return 'available';
+};
 
 export default function ProductsScreen() {
   const router = useRouter();
@@ -30,7 +45,7 @@ export default function ProductsScreen() {
   const onRefresh = useCallback(() => { setIsRefreshing(true); sync(); }, [sync]);
   useEffect(() => { if (!isSyncing) setIsRefreshing(false); }, [isSyncing]);
   const [viewMode, setViewMode] = useState<ViewMode>('list');
-  const styles = useMemo(() => createStyles(colors, viewMode), [colors, viewMode]);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [taxRateMap, setTaxRateMap] = useState<Record<string, TaxRate>>({});
@@ -38,6 +53,10 @@ export default function ProductsScreen() {
   const [storePriceMap, setStorePriceMap] = useState<Record<string, number | null>>({});
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [sortKey, setSortKey] = useState<SortKey>('name');
+  const [stockFilter, setStockFilter] = useState<StockFilter>('all');
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   // Load persisted view mode
@@ -106,26 +125,6 @@ export default function ProductsScreen() {
     };
   }, [storeId]);
 
-  const filteredProducts = useMemo(() => {
-    let filtered = products;
-
-    if (search.trim()) {
-      filtered = filtered.filter((p) => matchesKeywords(search, p.name, p.sku, p.barcode, p.description));
-    }
-
-    if (selectedCategory) {
-      filtered = filtered.filter((p) => p.categoryId === selectedCategory);
-    }
-
-    return filtered;
-  }, [products, search, selectedCategory]);
-
-  const getCategoryName = (categoryId: string | null) => {
-    if (!categoryId) return null;
-    const cat = categories.find((c) => c.id === categoryId);
-    return cat ? cat.name : null;
-  };
-
   const getEffectivePrice = (item: Product): { price: number; isStore: boolean } => {
     const sp = storePriceMap[item.id];
     if (sp !== undefined && sp !== null && sp > 0) {
@@ -144,53 +143,94 @@ export default function ProductsScreen() {
 
   const getStockQty = (productId: string): number => stockMap[productId] ?? 0;
 
+  const filteredProducts = useMemo(() => {
+    let filtered = products;
+
+    if (search.trim()) {
+      filtered = filtered.filter((p) => matchesKeywords(search, p.name, p.sku, p.barcode, p.description));
+    }
+
+    if (selectedCategory) {
+      filtered = filtered.filter((p) => p.categoryId === selectedCategory);
+    }
+
+    // Stock status filter (services carry no stock, so they only show under "all")
+    if (stockFilter !== 'all') {
+      filtered = filtered.filter((p) => !p.isService && getStockStatus(getStockQty(p.id)) === stockFilter);
+    }
+
+    // Client-side sort; "name" keeps the existing alphabetical order from the query
+    if (sortKey === 'price') {
+      filtered = [...filtered].sort((a, b) => getSalePrice(a) - getSalePrice(b));
+    } else if (sortKey === 'stock') {
+      // Lowest stock first; services (no stock) go last
+      filtered = [...filtered].sort((a, b) => {
+        if (a.isService !== b.isService) return a.isService ? 1 : -1;
+        return getStockQty(a.id) - getStockQty(b.id);
+      });
+    }
+
+    return filtered;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products, search, selectedCategory, stockFilter, sortKey, stockMap, storePriceMap, taxRateMap]);
+
+  const filtersActive = sortKey !== 'name' || stockFilter !== 'all';
+
+  const openProduct = (item: Product) => router.push(`/(tabs)/products/${item.id}`);
+
   const renderProductImage = (item: Product, size: number) => {
     const thumb = item.thumbUrl;
     const source = thumb ? { uri: thumb } : PLACEHOLDER_IMAGE;
     return <Image source={source} style={{ width: size, height: size, borderRadius: 8, backgroundColor: colors.bgSecondary }} />;
   };
 
-  const renderStockBadge = (item: Product) => {
-    if (item.isService) return null;
+  const renderServiceBadge = () => (
+    <View style={styles.serviceBadge}>
+      <Text style={styles.serviceBadgeText} numberOfLines={1}>{t('products.service')}</Text>
+    </View>
+  );
+
+  const renderStockStatus = (item: Product) => {
+    if (item.isService) return renderServiceBadge();
     const qty = getStockQty(item.id);
-    const isLow = qty <= 0;
+    const status = getStockStatus(qty);
+    const color = status === 'out' ? colors.danger : status === 'low' ? colors.warning : colors.textSecondary;
+    const dotColor = status === 'out' ? colors.danger : status === 'low' ? colors.warning : colors.success;
+    const label =
+      status === 'out'
+        ? t('products.outOfStock')
+        : `${status === 'low' ? t('products.lowStock') : t('products.available')} · ${t('products.units', { count: qty })}`;
     return (
-      <Text style={[styles.stockQty, isLow && styles.stockQtyLow]}>
-        {qty > 0 ? t('products.units', { count: qty }) : t('products.outOfStock')}
-      </Text>
+      <View style={styles.stockRow}>
+        <View style={[styles.stockDot, { backgroundColor: dotColor }]} />
+        <Text style={[styles.stockText, { color }]} numberOfLines={1}>{label}</Text>
+      </View>
     );
   };
+
+  const renderPriceLabel = (item: Product) => (
+    <Text style={styles.priceSource} numberOfLines={1}>
+      {getEffectivePrice(item).isStore ? t('products.storePrice') : t('products.basePrice')}
+    </Text>
+  );
 
   const renderListItem = ({ item }: { item: Product }) => (
     <TouchableOpacity
       style={styles.listCard}
-      onPress={() => router.push(`/(tabs)/products/${item.id}`)}
+      onPress={() => openProduct(item)}
       activeOpacity={0.7}
       accessibilityRole="button"
       accessibilityLabel={`${t('products.product')} ${item.name}`}
     >
-      <View style={styles.listRow}>
-        {renderProductImage(item, 56)}
-        <View style={styles.listItemContent}>
-          <View style={styles.listHeader}>
-            <Text style={styles.productName} numberOfLines={1}>{item.name}</Text>
-            {item.isService && (
-              <View style={styles.serviceBadge}>
-                <Text style={styles.serviceBadgeText}>{t('products.service')}</Text>
-              </View>
-            )}
-          </View>
-          {item.sku && <Text style={styles.sku}>SKU: {item.sku}</Text>}
-          <View style={styles.listFooter}>
-            <View style={styles.priceRow}>
-              <Text style={styles.price}>{formatCurrency(getSalePrice(item))}</Text>
-              <Text style={styles.priceSource}>
-                {getEffectivePrice(item).isStore ? t('products.storePrice') : t('products.basePrice')}
-              </Text>
-            </View>
-            {renderStockBadge(item)}
-          </View>
-        </View>
+      {renderProductImage(item, 48)}
+      <View style={styles.listItemContent}>
+        <Text style={styles.productName} numberOfLines={2}>{item.name}</Text>
+        {item.sku && <Text style={styles.sku} numberOfLines={1}>SKU: {item.sku}</Text>}
+        {renderStockStatus(item)}
+      </View>
+      <View style={styles.listPrice}>
+        <Text style={styles.price} numberOfLines={1}>{formatCurrency(getSalePrice(item))}</Text>
+        {renderPriceLabel(item)}
       </View>
     </TouchableOpacity>
   );
@@ -201,22 +241,20 @@ export default function ProductsScreen() {
     return (
       <TouchableOpacity
         style={styles.gridCard}
-        onPress={() => router.push(`/(tabs)/products/${item.id}`)}
+        onPress={() => openProduct(item)}
         activeOpacity={0.7}
         accessibilityRole="button"
         accessibilityLabel={`${t('products.product')} ${item.name}`}
       >
-        <Image source={source} style={hasImage ? styles.gridImage : styles.gridImagePlaceholder} resizeMode={hasImage ? 'cover' : 'contain'} />
+        <Image source={source} style={styles.gridImage} resizeMode={hasImage ? 'cover' : 'contain'} />
         <View style={styles.gridContent}>
           <Text style={styles.gridName} numberOfLines={2}>{item.name}</Text>
           {item.sku && <Text style={styles.sku} numberOfLines={1}>SKU: {item.sku}</Text>}
-          <View style={styles.priceRow}>
-            <Text style={styles.price}>{formatCurrency(getSalePrice(item))}</Text>
-            <Text style={styles.priceSource}>
-              {getEffectivePrice(item).isStore ? t('products.storePrice') : t('products.basePrice')}
-            </Text>
-          </View>
-          {renderStockBadge(item)}
+          <Text style={[styles.price, styles.gridPrice]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+            {formatCurrency(getSalePrice(item))}
+          </Text>
+          {renderPriceLabel(item)}
+          <View style={styles.gridStatus}>{renderStockStatus(item)}</View>
         </View>
       </TouchableOpacity>
     );
@@ -235,24 +273,40 @@ export default function ProductsScreen() {
     );
   };
 
+  const renderOption = <T extends string>(value: T, current: T, label: string, onSelect: (v: T) => void) => {
+    const active = value === current;
+    return (
+      <TouchableOpacity
+        key={value}
+        style={[styles.chip, active && styles.chipActive]}
+        onPress={() => onSelect(value)}
+        accessibilityRole="button"
+        accessibilityState={{ selected: active }}
+      >
+        <Text style={[styles.chipText, active && styles.chipTextActive]} numberOfLines={1}>{label}</Text>
+      </TouchableOpacity>
+    );
+  };
+
+  const categoryChips = [{ id: null, name: t('products.all') }, ...categories];
+
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ title: t('products.title'), headerRight: () => <SyncIndicator /> }} />
 
-      {/* Search Bar + View Toggle */}
-      <View style={styles.searchContainer}>
+      {/* Header: search (scan + filter) + view toggle, then category chips */}
+      <View style={styles.header}>
         <View style={styles.searchRow}>
-          <TextInput
-            style={styles.searchInput}
-            placeholder={t('products.searchPlaceholder')}
-            placeholderTextColor={colors.placeholder}
-            value={search}
-            onChangeText={setSearch}
-            autoCapitalize="none"
-            autoCorrect={false}
-            clearButtonMode="while-editing"
-            accessibilityLabel={t('products.searchPlaceholder')}
-          />
+          <View style={styles.searchFlex}>
+            <SearchField
+              value={search}
+              onChangeText={setSearch}
+              placeholder={t('products.searchPlaceholder')}
+              onScanPress={() => setIsScannerOpen(true)}
+              onFilterPress={() => setIsFilterOpen(true)}
+              filterActive={filtersActive}
+            />
+          </View>
           <TouchableOpacity
             style={styles.viewToggle}
             onPress={toggleViewMode}
@@ -273,48 +327,31 @@ export default function ProductsScreen() {
             )}
           </TouchableOpacity>
         </View>
-      </View>
 
-      {/* Category Filter */}
-      {/* {categories.length > 0 && (
-        <View style={styles.filterContainer}>
+        {categories.length > 0 && (
           <FlatList
             horizontal
             showsHorizontalScrollIndicator={false}
-            data={[{ id: null, name: t('products.all') }, ...categories]}
+            data={categoryChips}
             keyExtractor={(item) => item.id ?? 'all'}
-            contentContainerStyle={styles.filterList}
-            renderItem={({ item }) => (
-              <TouchableOpacity
-                style={[
-                  styles.filterChip,
-                  (selectedCategory === item.id ||
-                    (item.id === null && selectedCategory === null)) &&
-                    styles.filterChipActive,
-                ]}
-                onPress={() => setSelectedCategory(item.id)}
-                accessibilityRole="button"
-                accessibilityState={{
-                  selected:
-                    selectedCategory === item.id ||
-                    (item.id === null && selectedCategory === null),
-                }}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    (selectedCategory === item.id ||
-                      (item.id === null && selectedCategory === null)) &&
-                      styles.filterChipTextActive,
-                  ]}
+            style={styles.chipsList}
+            contentContainerStyle={styles.chipsContent}
+            renderItem={({ item }) => {
+              const active = selectedCategory === item.id;
+              return (
+                <TouchableOpacity
+                  style={[styles.chip, active && styles.chipActive]}
+                  onPress={() => setSelectedCategory(item.id)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
                 >
-                  {item.name}
-                </Text>
-              </TouchableOpacity>
-            )}
+                  <Text style={[styles.chipText, active && styles.chipTextActive]} numberOfLines={1}>{item.name}</Text>
+                </TouchableOpacity>
+              );
+            }}
           />
-        </View>
-      )} */}
+        )}
+      </View>
 
       {/* Product List */}
       {isLoading ? (
@@ -333,25 +370,71 @@ export default function ProductsScreen() {
           ListEmptyComponent={renderEmpty}
           showsVerticalScrollIndicator={false}
           overScrollMode="never"
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           refreshControl={
             <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor={colors.text} colors={[colors.text]} />
           }
         />
       )}
+
+      <BarcodeScannerModal
+        visible={isScannerOpen}
+        onClose={() => setIsScannerOpen(false)}
+        onScanned={(value) => setSearch(value)}
+      />
+
+      <BottomSheet
+        visible={isFilterOpen}
+        onClose={() => setIsFilterOpen(false)}
+        title={t('common.filters')}
+        footer={
+          <View style={styles.sheetFooter}>
+            <TouchableOpacity
+              style={[styles.sheetButton, styles.sheetButtonSecondary]}
+              onPress={() => { setSortKey('name'); setStockFilter('all'); }}
+              accessibilityRole="button"
+            >
+              <Text style={styles.sheetButtonSecondaryText}>{t('common.clear')}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.sheetButton, styles.sheetButtonPrimary]}
+              onPress={() => setIsFilterOpen(false)}
+              accessibilityRole="button"
+            >
+              <Text style={styles.sheetButtonPrimaryText}>{t('common.apply')}</Text>
+            </TouchableOpacity>
+          </View>
+        }
+      >
+        <Text style={styles.sheetLabel}>{t('products.sortBy')}</Text>
+        <View style={styles.optionWrap}>
+          {renderOption<SortKey>('name', sortKey, t('products.sortName'), setSortKey)}
+          {renderOption<SortKey>('price', sortKey, t('products.sortPrice'), setSortKey)}
+          {renderOption<SortKey>('stock', sortKey, t('products.sortStock'), setSortKey)}
+        </View>
+
+        <Text style={styles.sheetLabel}>{t('products.stockStatus')}</Text>
+        <View style={styles.optionWrap}>
+          {renderOption<StockFilter>('all', stockFilter, t('products.all'), setStockFilter)}
+          {renderOption<StockFilter>('available', stockFilter, t('products.available'), setStockFilter)}
+          {renderOption<StockFilter>('low', stockFilter, t('products.lowStock'), setStockFilter)}
+          {renderOption<StockFilter>('out', stockFilter, t('products.outOfStock'), setStockFilter)}
+        </View>
+      </BottomSheet>
     </View>
   );
 }
 
-const createStyles = (c: Colors, _viewMode?: ViewMode) =>
+const createStyles = (c: Colors) =>
   StyleSheet.create({
     container: {
       flex: 1,
       backgroundColor: c.bgSecondary,
     },
-    // ── Search bar ──────────────────────────────────
-    searchContainer: {
-      paddingHorizontal: 28,
-      paddingTop: 12,
+    // ── Header ──────────────────────────────────────
+    header: {
+      paddingTop: 10,
       paddingBottom: 8,
       backgroundColor: c.bg,
       borderBottomWidth: 1,
@@ -361,19 +444,10 @@ const createStyles = (c: Colors, _viewMode?: ViewMode) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
-    },
-    searchInput: {
-      flex: 1,
-      backgroundColor: c.bgSecondary,
-      borderRadius: 16,
       paddingHorizontal: 16,
-      paddingVertical: 14,
-      fontSize: 15,
-      fontFamily: 'DMSans_400Regular',
-      fontWeight: '400',
-      color: c.text,
-      borderWidth: 1,
-      borderColor: c.border,
+    },
+    searchFlex: {
+      flex: 1,
     },
     viewToggle: {
       width: 44,
@@ -385,39 +459,63 @@ const createStyles = (c: Colors, _viewMode?: ViewMode) =>
       borderWidth: 1,
       borderColor: c.border,
     },
-    // ── FlatList container ────────────────────────────
-    flatListContent: {
-      padding: 28,
-      paddingBottom: 32,
-      gap: 12,
+    chipsList: {
+      marginTop: 8,
+      flexGrow: 0,
     },
-    // ── List view ───────────────────────────────────
-    listCard: {
-      backgroundColor: c.card,
-      borderRadius: 22,
-      padding: 12,
+    chipsContent: {
+      paddingHorizontal: 16,
+      gap: 6,
+    },
+    chip: {
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 20,
+      backgroundColor: c.bgSecondary,
       borderWidth: 1,
       borderColor: c.border,
     },
-    listRow: {
+    chipActive: {
+      backgroundColor: c.primary,
+      borderColor: c.primary,
+    },
+    chipText: {
+      fontSize: 13,
+      fontFamily: 'DMSans_500Medium',
+      fontWeight: '500',
+      color: c.text,
+    },
+    chipTextActive: {
+      color: c.primaryText,
+    },
+    // ── FlatList container ────────────────────────────
+    flatListContent: {
+      paddingHorizontal: 16,
+      paddingTop: 12,
+      paddingBottom: 24,
+      gap: 8,
+    },
+    // ── List view ───────────────────────────────────
+    listCard: {
       flexDirection: 'row',
       alignItems: 'center',
+      backgroundColor: c.card,
+      borderRadius: 20,
+      paddingVertical: 10,
+      paddingHorizontal: 12,
+      minHeight: 72,
+      borderWidth: 1,
+      borderColor: c.border,
     },
     listItemContent: {
       flex: 1,
+      minWidth: 0,
       marginLeft: 12,
+      marginRight: 8,
     },
-    listHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: 2,
-    },
-    listFooter: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginTop: 6,
+    listPrice: {
+      flexShrink: 0,
+      alignItems: 'flex-end',
     },
     // ── Grid / card view ────────────────────────────
     gridRow: {
@@ -425,7 +523,7 @@ const createStyles = (c: Colors, _viewMode?: ViewMode) =>
     },
     gridCard: {
       backgroundColor: c.card,
-      borderRadius: 22,
+      borderRadius: 20,
       overflow: 'hidden',
       width: '48.5%',
       borderWidth: 1,
@@ -433,17 +531,11 @@ const createStyles = (c: Colors, _viewMode?: ViewMode) =>
     },
     gridImage: {
       width: '100%',
-      aspectRatio: 1,
-      backgroundColor: c.bgSecondary,
-    },
-    gridImagePlaceholder: {
-      width: '100%',
-      height: 100,
+      height: 96,
       backgroundColor: c.bgSecondary,
     },
     gridContent: {
       padding: 10,
-      marginTop: 0,
     },
     gridName: {
       fontSize: 14,
@@ -452,20 +544,28 @@ const createStyles = (c: Colors, _viewMode?: ViewMode) =>
       color: c.text,
       marginBottom: 2,
     },
+    gridPrice: {
+      marginTop: 4,
+    },
+    gridStatus: {
+      marginTop: 6,
+      alignItems: 'flex-start',
+    },
     // ── Shared ──────────────────────────────────────
     productName: {
-      fontSize: 16,
+      fontSize: 15,
       fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
       color: c.text,
-      flex: 1,
-      marginRight: 8,
+      lineHeight: 19,
     },
     serviceBadge: {
+      alignSelf: 'flex-start',
       backgroundColor: c.badge,
       paddingHorizontal: 8,
       paddingVertical: 3,
       borderRadius: 20,
+      marginTop: 2,
     },
     serviceBadgeText: {
       fontSize: 11,
@@ -480,12 +580,7 @@ const createStyles = (c: Colors, _viewMode?: ViewMode) =>
       fontFamily: 'DMSans_400Regular',
       fontWeight: '400',
       color: c.textSecondary,
-      marginBottom: 2,
-    },
-    priceRow: {
-      flexDirection: 'row',
-      alignItems: 'baseline',
-      gap: 4,
+      marginTop: 1,
     },
     price: {
       fontSize: 16,
@@ -499,15 +594,73 @@ const createStyles = (c: Colors, _viewMode?: ViewMode) =>
       fontFamily: 'DMSans_400Regular',
       fontWeight: '400',
       color: c.textMuted,
+      marginTop: 1,
     },
-    stockQty: {
+    stockRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      marginTop: 3,
+    },
+    stockDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+    },
+    stockText: {
+      flexShrink: 1,
       fontSize: 12,
       fontFamily: 'DMSans_400Regular',
       fontWeight: '400',
       color: c.textSecondary,
     },
-    stockQtyLow: {
-      color: c.danger,
+    // ── Filter sheet ────────────────────────────────
+    sheetLabel: {
+      fontSize: 11,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
+      color: c.textMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 0.66,
+      marginBottom: 8,
+    },
+    optionWrap: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+      marginBottom: 20,
+    },
+    sheetFooter: {
+      flexDirection: 'row',
+      gap: 10,
+      paddingTop: 4,
+    },
+    sheetButton: {
+      flex: 1,
+      height: 48,
+      borderRadius: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    sheetButtonSecondary: {
+      backgroundColor: c.bgSecondary,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    sheetButtonPrimary: {
+      backgroundColor: c.primary,
+    },
+    sheetButtonSecondaryText: {
+      fontSize: 15,
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600',
+      color: c.text,
+    },
+    sheetButtonPrimaryText: {
+      fontSize: 15,
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600',
+      color: c.primaryText,
     },
     // ── Empty / loading ─────────────────────────────
     loadingContainer: {

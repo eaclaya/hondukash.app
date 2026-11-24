@@ -18,7 +18,15 @@ const en: Translations = {
     remove: 'Remove',
     discard: 'Discard',
     savedOffline: 'Saved locally, will sync once you have internet connection',
-    deleted: 'Deleted successfully'
+    deleted: 'Deleted successfully',
+    filter: 'Filter',
+    filters: 'Filters',
+    close: 'Close',
+    clear: 'Clear',
+    apply: 'Apply',
+    scanBarcode: 'Scan barcode',
+    scanBarcodeHint: 'Point the camera at the product barcode',
+    more: 'More'
   },
 
   status: {
@@ -178,7 +186,19 @@ const en: Translations = {
     itemError: 'Item {index}',
     noErrors: 'No invoices with errors',
     convertToQuote: 'Convert to Quote',
-    convertToQuoteConfirm: 'This will convert the invoice to a quote and delete the original invoice. Continue?'
+    convertToQuoteConfirm: 'This will convert the invoice to a quote and delete the original invoice. Continue?',
+    syncState: 'Sync state',
+    shareSummary: 'Share',
+    sendWhatsApp: 'Send by WhatsApp',
+    viewInvoice: 'View invoice',
+    viewQuote: 'View quote',
+    convertToInvoice: 'Convert to Invoice',
+    summary: 'Summary',
+    created: 'Invoice saved',
+    quoteCreated: 'Quote saved',
+    createdHint: 'It will sync with the server when you are online.',
+    done: 'Done',
+    issued: 'Issued {date}'
   },
 
   clients: {
@@ -238,7 +258,17 @@ const en: Translations = {
     noLocation: 'No location pinned',
     locationDesktopUnavailable: 'Location not available on desktop',
     deleteTitle: 'Delete Client',
-    deleteConfirm: 'Are you sure you want to delete this client? This cannot be undone.'
+    deleteConfirm: 'Are you sure you want to delete this client? This cannot be undone.',
+    tabSummary: 'Summary',
+    tabInvoices: 'Invoices',
+    tabProducts: 'Products',
+    outstanding: 'Outstanding balance',
+    noClientInvoices: 'This client has no invoices',
+    noClientProducts: 'This client has not bought any products',
+    latestInvoice: 'Latest: {number}',
+    basicInfo: 'Basic Information',
+    invoiceCount: '{count} invoices',
+    unitsBought: '{count} units'
   },
 
   products: {
@@ -278,7 +308,14 @@ const en: Translations = {
     salePrice: 'Sale Price',
     listPrices: 'List Prices',
     noListPrices: 'No list prices configured',
-    globalPrice: 'Global Price'
+    globalPrice: 'Global Price',
+    lowStock: 'Low stock',
+    available: 'Available',
+    sortBy: 'Sort by',
+    sortName: 'Name',
+    sortPrice: 'Price',
+    sortStock: 'Stock',
+    stockStatus: 'Inventory'
   },
 
   settings: {
@@ -381,7 +418,14 @@ const en: Translations = {
     paymentAccount: 'Account',
     referenceNumber: 'Reference # (optional)',
     cashTendered: 'Cash Tendered',
-    referencePlaceholder: 'Check or transfer reference...'
+    referencePlaceholder: 'Check or transfer reference...',
+    stepOf: 'Step {current} of {total}',
+    reviewWithTotal: 'Review invoice · {total}',
+    confirmWithTotal: 'Confirm invoice · {total}',
+    confirmQuoteWithTotal: 'Confirm quote · {total}',
+    itemCount: '{count} item(s)',
+    recentClients: 'Clients',
+    close: 'Close'
   },
 
   time: {
