@@ -1,13 +1,22 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, RefreshControl } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { database } from '@/db';
 import { useTranslation } from '@/i18n';
 import { useTheme, type Colors } from '@/theme';
 import { useSync } from '@/hooks/useSync';
 import { useFeatureAccess } from '@/hooks/useFeatureAccess';
+import { formatCurrency } from '@/shared/utils';
 import SyncIndicator from '@/components/SyncIndicator';
+import SearchField from '@/components/SearchField';
+import HeaderCreateButton from '@/components/HeaderCreateButton';
 import type Client from '@/db/models/Client';
+
+/** Newest first. Local (unsynced) clients have no server timestamp yet, so they lead. */
+function createdAtOf(client: Client): number {
+  const value = (client._raw as Record<string, unknown>).server_created_at;
+  return typeof value === 'number' ? value : Number.MAX_SAFE_INTEGER;
+}
 
 export default function ClientsScreen() {
   const router = useRouter();
@@ -28,9 +37,9 @@ export default function ClientsScreen() {
     const sub = database
       .get<Client>('clients')
       .query()
-      .observeWithColumns(['name', 'type', 'phone', 'email', 'is_local', 'server_id', 'created_at'])
+      .observeWithColumns(['name', 'type', 'phone', 'email', 'balance', 'is_local', 'server_id', 'server_created_at'])
       .subscribe((records) => {
-        const sorted = [...records].sort((a, b) => (b._raw.created_at as number) - (a._raw.created_at as number));
+        const sorted = [...records].sort((a, b) => createdAtOf(b) - createdAtOf(a));
         setClients(sorted);
         setIsLoading(false);
       });
@@ -74,47 +83,54 @@ export default function ClientsScreen() {
 
   const renderClient = ({ item }: { item: Client }) => {
     const badge = getTypeBadge(item.type);
+    // One secondary line only: phone, falling back to email.
+    const secondary = item.phone || item.email || null;
+    const balance = item.balance ?? 0;
 
     return (
       <TouchableOpacity
-        style={styles.card}
+        style={styles.row}
         onPress={() => router.push(`/(tabs)/clients/${item.id}`)}
         activeOpacity={0.7}
         accessibilityRole="button"
         accessibilityLabel={`${t('clients.client')} ${item.name}`}
       >
-        <View style={styles.cardHeader}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{item.name.charAt(0).toUpperCase()}</Text>
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>{item.name.charAt(0).toUpperCase()}</Text>
+        </View>
+
+        <View style={styles.rowMain}>
+          <View style={styles.nameRow}>
+            <Text style={styles.clientName} numberOfLines={1}>
+              {item.name}
+            </Text>
+            {item.isLocal && <View style={styles.unsyncedDot} />}
           </View>
-          <View style={styles.cardInfo}>
-            <View style={styles.nameRow}>
-              <Text style={styles.clientName} numberOfLines={1}>
-                {item.name}
-              </Text>
-              {item.isLocal && <View style={styles.unsyncedDot} />}
-            </View>
+          <View style={styles.metaRow}>
             <View style={[styles.typeBadge, { backgroundColor: badge.bg }]}>
-              <Text style={[styles.typeBadgeText, { color: badge.color }]}>{badge.label}</Text>
+              <Text style={[styles.typeBadgeText, { color: badge.color }]} numberOfLines={1}>
+                {badge.label}
+              </Text>
             </View>
+            {secondary ? (
+              <Text style={styles.secondaryText} numberOfLines={1}>
+                {secondary}
+              </Text>
+            ) : null}
           </View>
         </View>
 
-        <View style={styles.contactInfo}>
-          {item.phone && (
-            <View style={styles.contactRow}>
-              <Text style={styles.contactLabel}>{t('clients.phone')}</Text>
-              <Text style={styles.contactValue}>{item.phone}</Text>
-            </View>
-          )}
-          {item.email && (
-            <View style={styles.contactRow}>
-              <Text style={styles.contactLabel}>{t('clients.email')}</Text>
-              <Text style={styles.contactValue} numberOfLines={1}>
-                {item.email}
-              </Text>
-            </View>
-          )}
+        <View style={styles.rowAside}>
+          <Text
+            style={[
+              styles.balance,
+              balance > 0 && styles.balancePositive,
+              balance < 0 && styles.balanceNegative,
+            ]}
+            numberOfLines={1}
+          >
+            {formatCurrency(balance)}
+          </Text>
         </View>
       </TouchableOpacity>
     );
@@ -133,45 +149,55 @@ export default function ClientsScreen() {
 
   return (
     <View style={styles.container}>
-      <Stack.Screen options={{ title: t('clients.title'), headerRight: () => <SyncIndicator /> }} />
+      <Stack.Screen
+        options={{
+          title: t('clients.title'),
+          headerRight: () => (
+            <View style={styles.headerActions}>
+              <SyncIndicator />
+              {canCreateClient && (
+                <HeaderCreateButton
+                  onPress={() => router.push('/(tabs)/clients/create')}
+                  accessibilityLabel={t('clients.createNew')}
+                />
+              )}
+            </View>
+          ),
+        }}
+      />
 
-      {/* Search Bar */}
-      <View style={styles.searchContainer}>
-        <TextInput
-          style={styles.searchInput}
-          placeholder={t('clients.searchPlaceholder')}
-          placeholderTextColor={colors.placeholder}
-          value={search}
-          onChangeText={setSearch}
-          autoCapitalize="none"
-          autoCorrect={false}
-          clearButtonMode="while-editing"
-          accessibilityLabel={t('clients.searchPlaceholder')}
-        />
-      </View>
+      <View style={styles.listHeader}>
+        <View style={styles.searchContainer}>
+          <SearchField
+            value={search}
+            onChangeText={setSearch}
+            placeholder={t('clients.searchPlaceholder')}
+          />
+        </View>
 
-      {/* Filter Chips */}
-      <View style={styles.filterContainer}>
-        <TouchableOpacity
-          style={[styles.filterChip, filter === 'all' && styles.filterChipActive]}
-          onPress={() => setFilter('all')}
-          accessibilityRole="button"
-          accessibilityState={{ selected: filter === 'all' }}
-        >
-          <Text style={[styles.filterChipText, filter === 'all' && styles.filterChipTextActive]}>
-            {t('invoices.all')}
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.filterChip, filter === 'local' && styles.filterChipActive]}
-          onPress={() => setFilter('local')}
-          accessibilityRole="button"
-          accessibilityState={{ selected: filter === 'local' }}
-        >
-          <Text style={[styles.filterChipText, filter === 'local' && styles.filterChipTextActive]}>
-            {t('status.local')}
-          </Text>
-        </TouchableOpacity>
+        {/* Filter Chips */}
+        <View style={styles.filterContainer}>
+          <TouchableOpacity
+            style={[styles.filterChip, filter === 'all' && styles.filterChipActive]}
+            onPress={() => setFilter('all')}
+            accessibilityRole="button"
+            accessibilityState={{ selected: filter === 'all' }}
+          >
+            <Text style={[styles.filterChipText, filter === 'all' && styles.filterChipTextActive]}>
+              {t('invoices.all')}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.filterChip, filter === 'local' && styles.filterChipActive]}
+            onPress={() => setFilter('local')}
+            accessibilityRole="button"
+            accessibilityState={{ selected: filter === 'local' }}
+          >
+            <Text style={[styles.filterChipText, filter === 'local' && styles.filterChipTextActive]}>
+              {t('status.local')}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Client List */}
@@ -187,25 +213,14 @@ export default function ClientsScreen() {
           extraData={clients}
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={renderEmpty}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
           overScrollMode="never"
           refreshControl={
             <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor={colors.text} colors={[colors.text]} />
           }
         />
-      )}
-
-      {/* FAB */}
-      {canCreateClient && (
-        <TouchableOpacity
-          style={styles.fab}
-          onPress={() => router.push('/(tabs)/clients/create')}
-          activeOpacity={0.8}
-          accessibilityRole="button"
-          accessibilityLabel={t('clients.createNew')}
-        >
-          <Text style={styles.fabIcon}>+</Text>
-        </TouchableOpacity>
       )}
     </View>
   );
@@ -217,32 +232,24 @@ const createStyles = (c: Colors) =>
       flex: 1,
       backgroundColor: c.bgSecondary
     },
-    searchContainer: {
-      paddingHorizontal: 28,
-      paddingTop: 12,
-      paddingBottom: 12,
+    headerActions: {
+      flexDirection: 'row',
+      alignItems: 'center'
+    },
+    listHeader: {
       backgroundColor: c.bg,
       borderBottomWidth: 1,
       borderBottomColor: c.border
     },
-    searchInput: {
-      backgroundColor: c.bgSecondary,
-      borderRadius: 16,
+    searchContainer: {
       paddingHorizontal: 16,
-      paddingVertical: 14,
-      fontSize: 15,
-      fontFamily: 'DMSans_400Regular',
-      fontWeight: '400',
-      color: c.text,
-      borderWidth: 1,
-      borderColor: c.border
+      paddingTop: 10
     },
     filterContainer: {
       flexDirection: 'row',
       gap: 8,
-      paddingHorizontal: 28,
-      paddingVertical: 10,
-      backgroundColor: c.bg
+      paddingHorizontal: 16,
+      paddingVertical: 10
     },
     filterChip: {
       paddingHorizontal: 14,
@@ -266,53 +273,51 @@ const createStyles = (c: Colors) =>
       color: c.primaryText
     },
     listContent: {
-      paddingHorizontal: 28,
-      paddingTop: 20,
-      paddingBottom: 100,
-      gap: 12
+      flexGrow: 1,
+      paddingBottom: 32
     },
-    card: {
-      backgroundColor: c.card,
-      borderRadius: 18,
-      padding: 18,
-      borderWidth: 1,
-      borderColor: c.border
-    },
-    cardHeader: {
+    row: {
       flexDirection: 'row',
-      alignItems: 'center'
+      alignItems: 'center',
+      minHeight: 72,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      gap: 12,
+      backgroundColor: c.bg,
+      borderBottomWidth: 1,
+      borderBottomColor: c.borderLight
     },
     avatar: {
-      width: 48,
-      height: 48,
-      borderRadius: 24,
-      backgroundColor: c.primary,
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: c.badge,
       justifyContent: 'center',
-      alignItems: 'center',
-      marginRight: 12
+      alignItems: 'center'
     },
     avatarText: {
-      fontSize: 18,
+      fontSize: 16,
       fontFamily: 'DMSans_700Bold',
       fontWeight: '700',
-      color: c.primaryText
+      color: c.badgeText
     },
-    cardInfo: {
-      flex: 1
+    rowMain: {
+      flex: 1,
+      minWidth: 0,
+      gap: 4
     },
     nameRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 8,
-      marginBottom: 4
+      gap: 8
     },
     clientName: {
-      fontSize: 16,
+      flexShrink: 1,
+      fontSize: 15,
       fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
       color: c.text,
-      letterSpacing: -0.3,
-      flex: 1
+      letterSpacing: -0.3
     },
     unsyncedDot: {
       width: 8,
@@ -320,10 +325,16 @@ const createStyles = (c: Colors) =>
       borderRadius: 4,
       backgroundColor: c.statusInactive
     },
+    metaRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      minWidth: 0
+    },
     typeBadge: {
-      alignSelf: 'flex-start',
+      flexShrink: 0,
       paddingHorizontal: 8,
-      paddingVertical: 2,
+      paddingVertical: 1,
       borderRadius: 20
     },
     typeBadgeText: {
@@ -331,32 +342,29 @@ const createStyles = (c: Colors) =>
       fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600'
     },
-    contactInfo: {
-      marginTop: 12,
-      paddingTop: 12,
-      borderTopWidth: 1,
-      borderTopColor: c.borderLight,
-      gap: 6
-    },
-    contactRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center'
-    },
-    contactLabel: {
+    secondaryText: {
+      flex: 1,
       fontSize: 13,
       fontFamily: 'DMSans_400Regular',
       fontWeight: '400',
-      color: c.textMuted
+      color: c.textSecondary
     },
-    contactValue: {
-      fontSize: 13,
-      fontFamily: 'DMSans_500Medium',
-      fontWeight: '500',
+    rowAside: {
+      alignItems: 'flex-end',
+      maxWidth: '40%'
+    },
+    balance: {
+      fontSize: 15,
+      fontFamily: 'DMSans_700Bold',
+      fontWeight: '700',
       color: c.text,
-      flex: 1,
-      textAlign: 'right',
-      marginLeft: 16
+      letterSpacing: -0.4
+    },
+    balancePositive: {
+      color: c.statusActive
+    },
+    balanceNegative: {
+      color: c.danger
     },
     loadingContainer: {
       flex: 1,
@@ -390,25 +398,5 @@ const createStyles = (c: Colors) =>
       color: c.textMuted,
       textAlign: 'center',
       lineHeight: 20
-    },
-    fab: {
-      position: 'absolute',
-      right: 28,
-      bottom: 24,
-      width: 56,
-      height: 56,
-      borderRadius: 18,
-      backgroundColor: c.primary,
-      justifyContent: 'center',
-      alignItems: 'center',
-      borderWidth: 1,
-      borderColor: c.border
-    },
-    fabIcon: {
-      fontSize: 28,
-      fontFamily: 'DMSans_400Regular',
-      fontWeight: '400',
-      color: c.primaryText,
-      marginTop: -2
     }
   });

@@ -13,7 +13,7 @@ import {
   Modal,
   Image
 } from 'react-native';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useRouter, useLocalSearchParams } from 'expo-router';
 import { database } from '@/db';
 import { Q } from '@nozbe/watermelondb';
 import { useInvoiceDraftStore } from '@/stores/invoice-draft';
@@ -39,6 +39,12 @@ import type InvoiceItem from '@/db/models/InvoiceItem';
 import type Quote from '@/db/models/Quote';
 import type QuoteItem from '@/db/models/QuoteItem';
 import { useFeatureAccess } from '@/hooks/useFeatureAccess';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import SearchField from '@/components/SearchField';
+import BarcodeScannerModal from '@/components/BarcodeScannerModal';
+import BottomSheet from '@/components/BottomSheet';
+import { PlusIcon, MinusIcon, TrashIcon } from '@/components/ActionIcons';
+import { shareDocument, sendDocumentByWhatsApp, type ShareableDocument } from '@/shared/utils/documentShare';
 
 const PLACEHOLDER_IMAGE = require('@/../assets/img/placeholder.png');
 
@@ -55,16 +61,23 @@ function StepIndicator({ currentStep }: { currentStep: number }) {
   const steps = [t('createInvoice.stepClient'), t('createInvoice.stepProducts'), t('createInvoice.stepReview'), t('createInvoice.stepConfirm')];
 
   return (
-    <View style={stepStl.container}>
-      {steps.map((label, index) => (
-        <View key={label} style={stepStl.stepWrapper}>
-          <View style={[stepStl.dot, index <= currentStep && stepStl.dotActive, index < currentStep && stepStl.dotCompleted]}>
-            <Text style={[stepStl.dotText, index <= currentStep && stepStl.dotTextActive]}>{index < currentStep ? '\u2713' : String(index + 1)}</Text>
-          </View>
-          <Text style={[stepStl.label, index <= currentStep && stepStl.labelActive]}>{label}</Text>
-          {index < steps.length - 1 && <View style={[stepStl.connector, index < currentStep && stepStl.connectorActive]} />}
-        </View>
-      ))}
+    <View
+      style={stepStl.container}
+      accessibilityRole="progressbar"
+      accessibilityValue={{ min: 1, max: steps.length, now: currentStep + 1 }}
+    >
+      <View style={stepStl.labelRow}>
+        <Text style={stepStl.stepOf}>{t('createInvoice.stepOf', { current: currentStep + 1, total: steps.length })}</Text>
+        <Text style={stepStl.stepName} numberOfLines={1}>{steps[currentStep]}</Text>
+      </View>
+      <View style={stepStl.track}>
+        {steps.map((label, index) => (
+          <View
+            key={label}
+            style={[stepStl.segment, index < currentStep && stepStl.segmentDone, index === currentStep && stepStl.segmentActive]}
+          />
+        ))}
+      </View>
     </View>
   );
 }
@@ -72,61 +85,48 @@ function StepIndicator({ currentStep }: { currentStep: number }) {
 const createStepStyles = (c: Colors) =>
   StyleSheet.create({
     container: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingVertical: 16,
-      paddingHorizontal: 28,
-      backgroundColor: c.card,
+      paddingHorizontal: 16,
+      paddingTop: 8,
+      paddingBottom: 10,
+      backgroundColor: c.bg,
       borderBottomWidth: 1,
-      borderBottomColor: c.border
+      borderBottomColor: c.border,
+      gap: 6
     },
-    stepWrapper: {
+    labelRow: {
       flexDirection: 'row',
-      alignItems: 'center'
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      gap: 12
     },
-    dot: {
-      width: 28,
-      height: 28,
-      borderRadius: 14,
-      backgroundColor: c.border,
-      justifyContent: 'center',
-      alignItems: 'center'
-    },
-    dotActive: {
-      backgroundColor: c.primary
-    },
-    dotCompleted: {
-      backgroundColor: c.statusActive
-    },
-    dotText: {
+    stepOf: {
       fontSize: 12,
-      fontFamily: 'DMSans_700Bold',
-      fontWeight: '700',
-      color: c.textMuted
-    },
-    dotTextActive: {
-      color: c.primaryText
-    },
-    label: {
-      fontSize: 11,
       fontFamily: 'DMSans_500Medium',
       fontWeight: '500',
       color: c.textMuted,
-      marginLeft: 4,
       letterSpacing: 0.66
     },
-    labelActive: {
+    stepName: {
+      fontSize: 13,
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600',
       color: c.text
     },
-    connector: {
-      width: 16,
-      height: 2,
-      backgroundColor: c.border,
-      marginHorizontal: 4
+    track: {
+      flexDirection: 'row',
+      gap: 4
     },
-    connectorActive: {
+    segment: {
+      flex: 1,
+      height: 3,
+      borderRadius: 2,
+      backgroundColor: c.border
+    },
+    segmentDone: {
       backgroundColor: c.statusActive
+    },
+    segmentActive: {
+      backgroundColor: c.primary
     }
   });
 
@@ -165,8 +165,10 @@ function SelectClientStep() {
 
   return (
     <View style={s.stepContainer}>
+      <SearchField value={search} onChangeText={setSearch} placeholder={t('createInvoice.searchClients')} />
+
       <View style={s.stepHeader}>
-        <Text style={s.stepTitle}>{t('createInvoice.selectClient')}</Text>
+        <Text style={s.listLabel}>{t('createInvoice.recentClients')}</Text>
         <TouchableOpacity
           style={s.quickCreateButton}
           onPress={() => router.push('/(tabs)/clients/create?returnTo=invoice')}
@@ -176,17 +178,6 @@ function SelectClientStep() {
           <Text style={s.quickCreateText}>{t('createInvoice.newClientQuick')}</Text>
         </TouchableOpacity>
       </View>
-
-      <TextInput
-        style={s.searchInput}
-        placeholder={t('createInvoice.searchClients')}
-        placeholderTextColor={colors.placeholder}
-        value={search}
-        onChangeText={setSearch}
-        autoCapitalize="none"
-        clearButtonMode="while-editing"
-        accessibilityLabel={t('createInvoice.searchClients')}
-      />
 
       {draft.clientId && (
         <View style={s.selectedBanner}>
@@ -198,6 +189,8 @@ function SelectClientStep() {
         data={filtered}
         keyExtractor={(item) => item.id}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         contentContainerStyle={s.clientList}
         renderItem={({ item }) => (
           <TouchableOpacity
@@ -211,11 +204,11 @@ function SelectClientStep() {
               <Text style={s.clientAvatarText}>{item.name.charAt(0).toUpperCase()}</Text>
             </View>
             <View style={s.clientInfo}>
-              <Text style={s.clientCardName}>{item.name}</Text>
-              {item.phone && <Text style={s.clientCardDetail}>{item.phone}</Text>}
-              {item.email && (
+              <Text style={s.clientCardName} numberOfLines={1}>{item.name}</Text>
+              {/* One secondary line: phone, else email */}
+              {(item.phone || item.email) && (
                 <Text style={s.clientCardDetail} numberOfLines={1}>
-                  {item.email}
+                  {item.phone || item.email}
                 </Text>
               )}
             </View>
@@ -251,6 +244,7 @@ function AddProductsStep() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [selectedPS, setSelectedPS] = useState<ProductStore | null>(null);
   const [quantity, setQuantity] = useState('1');
+  const [scannerVisible, setScannerVisible] = useState(false);
   const invoiceLayerEnabled = (pricingCfg?.invoice_layer_enabled ?? false) || allPriceLists.length > 0;
   const lineItemLayerEnabled = pricingCfg?.line_item_layer_enabled ?? false;
   const storeId = store?.id ?? '';
@@ -432,34 +426,20 @@ function AddProductsStep() {
 
   return (
     <View style={s.stepContainer}>
-      <Text style={s.stepTitle}>{t('createInvoice.addProducts')}</Text>
-
-      {/* Current items summary */}
-      {draft.items.length > 0 && (
-        <View style={s.itemsSummary}>
-          <Text style={s.itemsSummaryText}>
-            {t('createInvoice.itemsAdded', { count: draft.items.length })}
-            {' \u2022 '}
-            {formatCurrency(draft.total)}
-          </Text>
-        </View>
-      )}
-
-      <TextInput
-        style={s.searchInput}
-        placeholder={t('createInvoice.searchProducts')}
-        placeholderTextColor={colors.placeholder}
+      <SearchField
         value={search}
         onChangeText={setSearch}
-        autoCapitalize="none"
-        clearButtonMode="while-editing"
-        accessibilityLabel={t('createInvoice.searchProducts')}
+        placeholder={t('createInvoice.searchProducts')}
+        onScanPress={() => setScannerVisible(true)}
       />
+      <View style={s.listSpacer} />
 
       <FlatList
         data={filtered}
         keyExtractor={(item) => item.id}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         contentContainerStyle={s.productList}
         renderItem={({ item }) => {
           const ps = getProductStoreInfo(item.id);
@@ -477,24 +457,23 @@ function AddProductsStep() {
             >
               <Image source={item.thumbUrl ? { uri: item.thumbUrl } : PLACEHOLDER_IMAGE} style={s.productCardImage} />
               <View style={s.productCardInfo}>
-                <Text style={s.productCardName} numberOfLines={1}>
+                <Text style={s.productCardName} numberOfLines={2}>
                   {item.name}
                 </Text>
-                {item.sku && <Text style={s.productCardSku}>{item.sku}</Text>}
                 <View style={s.productCardMeta}>
-                  <Text style={s.productCardPrice}>{formatCurrency(displayPrice)}</Text>
+                  {item.sku && <Text style={s.productCardSku} numberOfLines={1}>{item.sku}</Text>}
                   {ps && !item.isService && (
-                    <Text style={[s.productCardStock, ps.quantity <= 0 && s.outOfStockText]}>
+                    <Text style={[s.productCardStock, ps.quantity <= 0 && s.outOfStockText]} numberOfLines={1}>
                       {t('createInvoice.stockLabel', { count: ps.quantity })}
                     </Text>
                   )}
                 </View>
+                {added && <Text style={s.addedBadgeText}>{'\u2713 '}{t('createInvoice.added')}</Text>}
               </View>
-              {added && (
-                <View style={s.addedBadge}>
-                  <Text style={s.addedBadgeText}>{t('createInvoice.added')}</Text>
-                </View>
-              )}
+              <Text style={s.productCardPrice} numberOfLines={1}>{formatCurrency(displayPrice)}</Text>
+              <View style={[s.addAction, added && s.addActionAdded]}>
+                <PlusIcon color={added ? colors.primaryText : colors.text} size={18} />
+              </View>
             </TouchableOpacity>
           );
         }}
@@ -505,66 +484,72 @@ function AddProductsStep() {
         }
       />
 
-      {/* Quantity Modal */}
-      <Modal visible={qtyModalVisible} transparent animationType="fade" onRequestClose={() => setQtyModalVisible(false)}>
-        <View style={s.modalOverlay}>
-          <View style={s.modalContent}>
-            {selectedProduct && (
-              <Image source={selectedProduct.thumbUrl ? { uri: selectedProduct.thumbUrl } : PLACEHOLDER_IMAGE} style={s.modalProductImage} />
-            )}
-            <Text style={s.modalTitle}>{selectedProduct?.name}</Text>
-            {selectedPS && !selectedProduct?.isService && (
-              <Text style={s.modalSubtitle}>{t('createInvoice.available', { count: selectedPS.quantity })}</Text>
-            )}
+      {/* Quantity sheet: name, price, stock and stepper stay visible without scrolling */}
+      <BottomSheet
+        visible={qtyModalVisible}
+        onClose={() => setQtyModalVisible(false)}
+        title={selectedProduct?.name ?? ''}
+        footer={
+          <TouchableOpacity style={s.modalAddButton} onPress={handleAddItem} accessibilityRole="button">
+            <Text style={s.modalAddText}>{t('createInvoice.addToInvoice')}</Text>
+          </TouchableOpacity>
+        }
+      >
+        <View style={s.sheetProductRow}>
+          {selectedProduct && (
+            <Image source={selectedProduct.thumbUrl ? { uri: selectedProduct.thumbUrl } : PLACEHOLDER_IMAGE} style={s.modalProductImage} />
+          )}
+          <View style={s.flexShrink}>
             <Text style={s.modalPrice}>
               {t('createInvoice.price', { amount: formatCurrency(selectedProduct ? getPriceWithTax(getResolvedPrice(selectedProduct).unitPrice, selectedProduct) : 0) })}
             </Text>
-
-            <Text style={s.modalLabel}>{t('createInvoice.quantity')}</Text>
-            <View style={s.qtyRow}>
-              <TouchableOpacity
-                style={s.qtyButton}
-                onPress={() => {
-                  const v = Math.max(1, parseInt(quantity, 10) - 1);
-                  setQuantity(String(isNaN(v) ? 1 : v));
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="-"
-              >
-                <Text style={s.qtyButtonText}>-</Text>
-              </TouchableOpacity>
-              <TextInput
-                style={s.qtyInput}
-                value={quantity}
-                onChangeText={setQuantity}
-                keyboardType="number-pad"
-                textAlign="center"
-                accessibilityLabel={t('createInvoice.quantity')}
-              />
-              <TouchableOpacity
-                style={s.qtyButton}
-                onPress={() => {
-                  const v = parseInt(quantity, 10) + 1;
-                  setQuantity(String(isNaN(v) ? 1 : v));
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="+"
-              >
-                <Text style={s.qtyButtonText}>+</Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={s.modalActions}>
-              <TouchableOpacity style={s.modalCancelButton} onPress={() => setQtyModalVisible(false)} accessibilityRole="button">
-                <Text style={s.modalCancelText}>{t('common.cancel')}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={s.modalAddButton} onPress={handleAddItem} accessibilityRole="button">
-                <Text style={s.modalAddText}>{t('createInvoice.add')}</Text>
-              </TouchableOpacity>
-            </View>
+            {selectedPS && !selectedProduct?.isService && (
+              <Text style={s.modalSubtitle}>{t('createInvoice.available', { count: selectedPS.quantity })}</Text>
+            )}
           </View>
         </View>
-      </Modal>
+
+        <Text style={s.modalLabel}>{t('createInvoice.quantity')}</Text>
+        <View style={s.qtyRow}>
+          <TouchableOpacity
+            style={s.qtyButton}
+            onPress={() => {
+              const v = Math.max(1, parseInt(quantity, 10) - 1);
+              setQuantity(String(isNaN(v) ? 1 : v));
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="-"
+          >
+            <MinusIcon color={colors.text} />
+          </TouchableOpacity>
+          <TextInput
+            style={s.qtyInput}
+            value={quantity}
+            onChangeText={setQuantity}
+            keyboardType="number-pad"
+            textAlign="center"
+            selectTextOnFocus
+            accessibilityLabel={t('createInvoice.quantity')}
+          />
+          <TouchableOpacity
+            style={s.qtyButton}
+            onPress={() => {
+              const v = parseInt(quantity, 10) + 1;
+              setQuantity(String(isNaN(v) ? 1 : v));
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="+"
+          >
+            <PlusIcon color={colors.text} />
+          </TouchableOpacity>
+        </View>
+      </BottomSheet>
+
+      <BarcodeScannerModal
+        visible={scannerVisible}
+        onClose={() => setScannerVisible(false)}
+        onScanned={(value) => setSearch(value)}
+      />
 
     </View>
   );
@@ -850,29 +835,28 @@ function ReviewStep() {
 
   return (
     <ScrollView style={s.stepContainer} contentContainerStyle={s.reviewContent} keyboardShouldPersistTaps="handled">
-      {/* Client Banner */}
+      {/* Client + invoice-level price list, compact */}
       <View style={s.reviewClientBanner}>
-        <Text style={s.reviewClientLabel}>{t('invoices.client')}</Text>
-        <Text style={s.reviewClientName}>{draft.clientName}</Text>
-      </View>
-
-      {/* Invoice-level price list picker */}
-      {invoiceLayerEnabled && (
-        <View style={s.reviewSection}>
-          <Text style={s.reviewLabel}>{t('createInvoice.selectPriceList')}</Text>
+        <View style={s.reviewBannerRow}>
+          <Text style={s.reviewClientLabel}>{t('invoices.client')}</Text>
+          <Text style={s.reviewClientName} numberOfLines={1}>{draft.clientName}</Text>
+        </View>
+        {invoiceLayerEnabled && (
           <TouchableOpacity
-            style={s.selectField}
+            style={[s.reviewBannerRow, s.reviewBannerDivider]}
             onPress={() => setPlPickerVisible(true)}
             activeOpacity={0.7}
             accessibilityRole="button"
+            accessibilityLabel={t('createInvoice.selectPriceList')}
           >
-            <Text style={[s.selectFieldText, !selectedInvoicePL && s.selectFieldPlaceholder]}>
+            <Text style={s.reviewClientLabel}>{t('clients.priceList')}</Text>
+            <Text style={[s.reviewClientName, s.reviewPriceListValue, !selectedInvoicePL && s.selectFieldPlaceholder]} numberOfLines={1}>
               {selectedInvoicePL ? selectedInvoicePL.name : t('createInvoice.selectPriceList')}
             </Text>
             <Text style={s.selectFieldArrow}>{'\u25BE'}</Text>
           </TouchableOpacity>
-        </View>
-      )}
+        )}
+      </View>
 
       {/* Order Items */}
       <View style={s.reviewSection}>
@@ -900,7 +884,7 @@ function ReviewStep() {
                 accessibilityRole="button"
                 accessibilityLabel={`${t('common.remove')} ${item.productName}`}
               >
-                <Text style={s.reviewRemoveText}>×</Text>
+                <TrashIcon color={colors.textMuted} size={16} />
               </TouchableOpacity>
             </View>
 
@@ -1267,7 +1251,6 @@ function ConfirmStep({ onSave, onCancel, isSaving }: { onSave: () => void; onCan
 
   return (
     <ScrollView style={s.stepContainer} contentContainerStyle={s.confirmContent} keyboardShouldPersistTaps="handled">
-      <Text style={s.stepTitle}>{draft.documentType === 'quote' ? t('createInvoice.confirmQuote') : t('createInvoice.confirmInvoice')}</Text>
 
       {/* Document Type Toggle — only show if not editing and both features enabled */}
       {!draft.editingInvoiceId && canInvoice && canQuote && (
@@ -1407,26 +1390,6 @@ function ConfirmStep({ onSave, onCancel, isSaving }: { onSave: () => void; onCan
         )}
       </View>
 
-      <TouchableOpacity
-        style={[s.saveButton, isSaving && s.saveButtonDisabled]}
-        onPress={onSave}
-        disabled={isSaving}
-        activeOpacity={0.8}
-        accessibilityRole="button"
-        accessibilityLabel={t('createInvoice.save')}
-      >
-        <Text style={s.saveButtonText}>{isSaving ? t('common.saving') : t('createInvoice.save')}</Text>
-      </TouchableOpacity>
-
-      <View style={s.confirmBottomActions}>
-        <TouchableOpacity style={s.confirmBackBtn} onPress={draft.prevStep} accessibilityRole="button" accessibilityLabel={t('common.back')}>
-          <Text style={s.confirmBackBtnText}>{t('common.back')}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={s.confirmCancelBtn} onPress={onCancel} accessibilityRole="button" accessibilityLabel={t('common.cancel')}>
-          <Text style={s.confirmCancelBtnText}>{t('common.cancel')}</Text>
-        </TouchableOpacity>
-      </View>
-
       {/* Payment Method Picker Modal */}
       <Modal visible={methodPickerVisible} transparent animationType="fade" onRequestClose={() => setMethodPickerVisible(false)}>
         <View style={s.modalOverlay}>
@@ -1508,6 +1471,11 @@ export default function CreateInvoiceScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { canInvoice, canQuote, canApplyDeepDiscount } = useFeatureAccess();
   const [isSaving, setIsSaving] = useState(false);
+  const insets = useSafeAreaInsets();
+  // Set after a new document is saved; shows the success screen with next actions
+  const [saved, setSaved] = useState<{ id: string; type: 'invoice' | 'quote'; number: string; doc: ShareableDocument; phone: string | null } | null>(null);
+
+  const { clientId: preselectedClientId } = useLocalSearchParams<{ clientId?: string }>();
 
   // Reset draft when mounting fresh (not editing)
   useEffect(() => {
@@ -1516,6 +1484,21 @@ export default function CreateInvoiceScreen() {
       // Default to quote if user can't create invoices
       if (!canInvoice && canQuote) {
         draft.setDocumentType('quote');
+      }
+      // Started from a client's page: preselect them (same calls as the client step)
+      if (preselectedClientId) {
+        database.get<Client>('clients').find(preselectedClientId)
+          .then((client) => {
+            const d = useInvoiceDraftStore.getState();
+            d.setClient(client.id, client.name, client.priceListId, client.salesmanId);
+            if (client.priceListId) {
+              d.setInvoicePriceList(client.priceListId);
+            }
+            d.setStep(1);
+          })
+          .catch(() => {
+            // client gone; stay on the client step
+          });
       }
     }
   }, []);
@@ -1528,6 +1511,7 @@ export default function CreateInvoiceScreen() {
     try {
       let savedId = '';
       let savedType = 'invoice' as string;
+      let savedNumber = '';
 
       await database.write(async () => {
         if (editingId) {
@@ -1628,6 +1612,7 @@ export default function CreateInvoiceScreen() {
 
           savedId = quote.id;
           savedType = 'quote';
+          savedNumber = quote.quoteNumber ?? '';
         } else {
           // Create mode: new invoice
           const now = new Date();
@@ -1690,13 +1675,38 @@ export default function CreateInvoiceScreen() {
 
           savedId = invoice.id;
           savedType = 'invoice';
+          savedNumber = draftNumber;
         }
       });
+
+      // Snapshot what the success screen needs before the draft is cleared
+      const snapshot: ShareableDocument = {
+        title: `${savedType === 'quote' ? t('createInvoice.quoteType') : t('invoices.invoice')} ${savedNumber}`.trim(),
+        clientName: draft.clientName ?? undefined,
+        issueDate: toISODate(),
+        dueDate: draft.dueDate,
+        items: draft.items.map((i) => ({ name: i.productName, quantity: i.quantity, total: i.total })),
+        total: draft.total,
+        totalLabel: t('invoices.total'),
+      };
+      let clientPhone: string | null = null;
+      if (!editingId && draft.clientId) {
+        try {
+          const client = await database.get<Client>('clients').find(draft.clientId);
+          clientPhone = client.phone ?? null;
+        } catch {
+          // client not found locally; WhatsApp falls back to the contact picker
+        }
+      }
 
       draft.reset();
       showToast(t('common.success'), 'success');
       if (isConnected) {
         runSync().catch((e) => console.warn('[sync] post-save sync failed:', e.message));
+      }
+      if (!editingId) {
+        setSaved({ id: savedId, type: savedType as 'invoice' | 'quote', number: savedNumber, doc: snapshot, phone: clientPhone });
+        return;
       }
       if (savedType === 'quote') {
         router.replace(`/(tabs)/invoices/quote/${savedId}`);
@@ -1769,6 +1779,98 @@ export default function CreateInvoiceScreen() {
     draft.nextStep();
   };
 
+  const viewSaved = () => {
+    if (!saved) return;
+    if (saved.type === 'quote') {
+      router.replace(`/(tabs)/invoices/quote/${saved.id}`);
+    } else {
+      router.replace(`/(tabs)/invoices/${saved.id}`);
+    }
+  };
+
+  const reviewTotal = formatCurrency(draft.total);
+  const isQuote = draft.documentType === 'quote';
+
+  const renderBottomBar = () => {
+    let label = t('common.next');
+    let onPress = handleNext;
+    let disabled = !canGoNext();
+    if (draft.step === 1) {
+      label = t('createInvoice.reviewWithTotal', { total: reviewTotal });
+    } else if (draft.step === 2) {
+      label = isQuote
+        ? t('createInvoice.confirmQuoteWithTotal', { total: reviewTotal })
+        : t('createInvoice.confirmWithTotal', { total: reviewTotal });
+    } else if (draft.step === 3) {
+      label = isSaving ? t('common.saving') : t('createInvoice.save');
+      onPress = handleSave;
+      disabled = isSaving || draft.items.length === 0;
+    }
+
+    return (
+      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+        {/* Mini-cart: visible once products are added */}
+        {draft.step === 1 && draft.items.length > 0 && (
+          <View style={styles.miniCart}>
+            <Text style={styles.miniCartText}>{t('createInvoice.itemCount', { count: draft.items.length })}</Text>
+            <Text style={styles.miniCartTotal}>{reviewTotal}</Text>
+          </View>
+        )}
+        <View style={styles.bottomBarRow}>
+          {draft.step > 0 && (
+            <TouchableOpacity style={styles.barBackButton} onPress={draft.prevStep} accessibilityRole="button" accessibilityLabel={t('common.back')}>
+              <Text style={styles.backButtonText}>{t('common.back')}</Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            style={[styles.barPrimaryButton, disabled && styles.nextButtonDisabled]}
+            onPress={onPress}
+            disabled={disabled}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+          >
+            <Text style={styles.nextButtonText} numberOfLines={1} adjustsFontSizeToFit>{label}</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  };
+
+  if (saved) {
+    return (
+      <View style={styles.flex}>
+        <Stack.Screen options={{ title: saved.number || t('createInvoice.title'), headerLeft: () => null, gestureEnabled: false }} />
+        <View style={[styles.successContainer, { paddingBottom: insets.bottom + 16 }]}>
+          <View style={styles.successCard}>
+            <View style={styles.successCheck}>
+              <Text style={styles.successCheckText}>{'\u2713'}</Text>
+            </View>
+            <Text style={styles.successTitle}>{saved.type === 'quote' ? t('invoices.quoteCreated') : t('invoices.created')}</Text>
+            {!!saved.number && <Text style={styles.successNumber}>{saved.number}</Text>}
+            {!!saved.doc.clientName && <Text style={styles.successNumber}>{saved.doc.clientName}</Text>}
+            <Text style={styles.successTotal}>{formatCurrency(saved.doc.total)}</Text>
+            <Text style={styles.successHint}>{t('invoices.createdHint')}</Text>
+          </View>
+          <View style={styles.successActions}>
+            <TouchableOpacity style={styles.barPrimaryButton} onPress={() => sendDocumentByWhatsApp(saved.doc, saved.phone)} accessibilityRole="button">
+              <Text style={styles.nextButtonText}>{t('invoices.sendWhatsApp')}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.secondaryButton} onPress={() => shareDocument(saved.doc)} accessibilityRole="button">
+              <Text style={styles.secondaryButtonText}>{t('invoices.shareSummary')}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.secondaryButton} onPress={viewSaved} accessibilityRole="button">
+              <Text style={styles.secondaryButtonText}>{saved.type === 'quote' ? t('invoices.viewQuote') : t('invoices.viewInvoice')}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.textButton} onPress={() => router.back()} accessibilityRole="button">
+              <Text style={styles.textButtonText}>{t('invoices.done')}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
   const renderStep = () => {
     switch (draft.step) {
       case 0:
@@ -1827,28 +1929,7 @@ export default function CreateInvoiceScreen() {
 
         {renderStep()}
 
-        {/* Navigation Buttons */}
-        {draft.step < 3 && (
-          <View style={styles.navBar}>
-            {draft.step > 0 ? (
-              <TouchableOpacity style={styles.backButton} onPress={draft.prevStep} accessibilityRole="button" accessibilityLabel={t('common.back')}>
-                <Text style={styles.backButtonText}>{t('common.back')}</Text>
-              </TouchableOpacity>
-            ) : (
-              <View />
-            )}
-            <TouchableOpacity
-              style={[styles.nextButton, !canGoNext() && styles.nextButtonDisabled]}
-              onPress={handleNext}
-              disabled={!canGoNext()}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityLabel={t('common.next')}
-            >
-              <Text style={styles.nextButtonText}>{t('common.next')}</Text>
-            </TouchableOpacity>
-          </View>
-        )}
+        {renderBottomBar()}
       </View>
     </KeyboardAvoidingView>
   );
@@ -1871,14 +1952,15 @@ const createStyles = (c: Colors) =>
     },
     stepContainer: {
       flex: 1,
-      paddingHorizontal: 28,
-      paddingTop: 16
+      paddingHorizontal: 16,
+      paddingTop: 12
     },
     stepHeader: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      marginBottom: 12
+      marginTop: 12,
+      marginBottom: 8
     },
     stepTitle: {
       fontSize: 20,
@@ -1927,40 +2009,41 @@ const createStyles = (c: Colors) =>
       color: c.statusActive
     },
     clientList: {
-      gap: 8,
       paddingBottom: 16
     },
     clientCard: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: c.card,
-      borderRadius: 22,
-      padding: 14,
-      borderWidth: 1,
-      borderColor: c.border
+      minHeight: 64,
+      paddingVertical: 10,
+      paddingHorizontal: 4,
+      borderBottomWidth: 1,
+      borderBottomColor: c.borderLight
     },
     clientCardSelected: {
       backgroundColor: c.badge,
-      borderWidth: 2,
-      borderColor: c.primary
+      borderRadius: 14,
+      paddingHorizontal: 10,
+      borderBottomColor: 'transparent'
     },
     clientAvatar: {
-      width: 48,
-      height: 48,
-      borderRadius: 24,
+      width: 36,
+      height: 36,
+      borderRadius: 18,
       backgroundColor: c.primary,
       justifyContent: 'center',
       alignItems: 'center',
       marginRight: 12
     },
     clientAvatarText: {
-      fontSize: 16,
+      fontSize: 14,
       fontFamily: 'DMSans_700Bold',
       fontWeight: '700',
       color: c.primaryText
     },
     clientInfo: {
-      flex: 1
+      flex: 1,
+      minWidth: 0
     },
     clientCardName: {
       fontSize: 15,
@@ -2003,9 +2086,12 @@ const createStyles = (c: Colors) =>
     productCard: {
       flexDirection: 'row',
       alignItems: 'center',
+      minHeight: 72,
       backgroundColor: c.card,
-      borderRadius: 22,
-      padding: 14,
+      borderRadius: 20,
+      paddingVertical: 10,
+      paddingHorizontal: 12,
+      gap: 10,
       borderWidth: 1,
       borderColor: c.border
     },
@@ -2015,14 +2101,15 @@ const createStyles = (c: Colors) =>
       backgroundColor: c.badge
     },
     productCardImage: {
-      width: 44,
-      height: 44,
+      width: 48,
+      height: 48,
       borderRadius: 14,
-      backgroundColor: c.bgSecondary,
-      marginRight: 12
+      backgroundColor: c.bgSecondary
     },
     productCardInfo: {
-      flex: 1
+      flex: 1,
+      minWidth: 0,
+      gap: 2
     },
     productCardName: {
       fontSize: 15,
@@ -2036,11 +2123,11 @@ const createStyles = (c: Colors) =>
       fontFamily: 'DMSans_400Regular',
       fontWeight: '400',
       color: c.textMuted,
-      marginBottom: 4
+      flexShrink: 1
     },
     productCardMeta: {
       flexDirection: 'row',
-      gap: 12,
+      gap: 10,
       alignItems: 'center'
     },
     productCardPrice: {
@@ -2101,12 +2188,10 @@ const createStyles = (c: Colors) =>
       borderColor: c.border
     },
     modalProductImage: {
-      width: 200,
-      height: 200,
-      borderRadius: 16,
-      backgroundColor: c.bgSecondary,
-      alignSelf: 'center' as const,
-      marginBottom: 12
+      width: 56,
+      height: 56,
+      borderRadius: 14,
+      backgroundColor: c.bgSecondary
     },
     modalTitle: {
       fontSize: 14,
@@ -2124,11 +2209,11 @@ const createStyles = (c: Colors) =>
       marginBottom: 4
     },
     modalPrice: {
-      fontSize: 15,
+      fontSize: 16,
       fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
       color: c.primary,
-      marginBottom: 20
+      marginBottom: 2
     },
     modalLabel: {
       fontSize: 11,
@@ -2143,7 +2228,7 @@ const createStyles = (c: Colors) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
-      marginBottom: 24
+      marginBottom: 16
     },
     qtyButton: {
       width: 44,
@@ -2194,11 +2279,11 @@ const createStyles = (c: Colors) =>
       color: c.textSecondary
     },
     modalAddButton: {
-      flex: 1,
-      paddingVertical: 14,
+      height: 56,
       borderRadius: 18,
       backgroundColor: c.primary,
-      alignItems: 'center'
+      alignItems: 'center',
+      justifyContent: 'center'
     },
     modalAddText: {
       fontSize: 15,
@@ -2212,12 +2297,10 @@ const createStyles = (c: Colors) =>
       paddingBottom: 32
     },
     reviewClientBanner: {
-      flexDirection: 'row',
-      alignItems: 'center',
       backgroundColor: c.card,
       borderRadius: 14,
-      padding: 14,
-      marginBottom: 20,
+      paddingHorizontal: 14,
+      marginBottom: 16,
       borderWidth: 1,
       borderColor: c.border
     },
@@ -2236,7 +2319,7 @@ const createStyles = (c: Colors) =>
       flex: 1
     },
     reviewSection: {
-      marginBottom: 20
+      marginBottom: 16
     },
     reviewLabel: {
       fontSize: 11,
@@ -2250,8 +2333,8 @@ const createStyles = (c: Colors) =>
     reviewItemCard: {
       backgroundColor: c.card,
       borderRadius: 20,
-      padding: 14,
-      marginBottom: 10,
+      padding: 12,
+      marginBottom: 8,
       borderWidth: 1,
       borderColor: c.border
     },
@@ -2260,8 +2343,8 @@ const createStyles = (c: Colors) =>
       alignItems: 'flex-start'
     },
     reviewItemImage: {
-      width: 56,
-      height: 56,
+      width: 44,
+      height: 44,
       borderRadius: 14,
       backgroundColor: c.bgSecondary
     },
@@ -2309,8 +2392,8 @@ const createStyles = (c: Colors) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      marginTop: 12,
-      paddingTop: 12,
+      marginTop: 8,
+      paddingTop: 8,
       borderTopWidth: 1,
       borderTopColor: c.borderLight
     },
@@ -2323,7 +2406,7 @@ const createStyles = (c: Colors) =>
       borderColor: c.border
     },
     reviewQtyBtn: {
-      width: 36,
+      width: 40,
       height: 36,
       alignItems: 'center',
       justifyContent: 'center'
@@ -2530,7 +2613,7 @@ const createStyles = (c: Colors) =>
       backgroundColor: c.card,
       borderRadius: 20,
       padding: 16,
-      marginTop: 8,
+      marginBottom: 16,
       borderWidth: 1,
       borderColor: c.border
     },
@@ -2772,6 +2855,195 @@ const createStyles = (c: Colors) =>
       fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
       color: c.danger
+    },
+
+    listLabel: {
+      fontSize: 11,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
+      color: c.textMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 0.88
+    },
+    listSpacer: {
+      height: 12
+    },
+    flexShrink: {
+      flexShrink: 1
+    },
+    addAction: {
+      width: 36,
+      height: 36,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.bgSecondary,
+      alignItems: 'center',
+      justifyContent: 'center'
+    },
+    addActionAdded: {
+      backgroundColor: c.statusActive,
+      borderColor: c.statusActive
+    },
+    sheetProductRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      marginBottom: 16
+    },
+    reviewBannerRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 12
+    },
+    reviewBannerDivider: {
+      borderTopWidth: 1,
+      borderTopColor: c.borderLight
+    },
+    reviewPriceListValue: {
+      fontFamily: 'DMSans_500Medium',
+      fontWeight: '500',
+      textAlign: 'right',
+      marginRight: 8
+    },
+
+    // Sticky bottom bar
+    bottomBar: {
+      paddingHorizontal: 16,
+      paddingTop: 10,
+      backgroundColor: c.bg,
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+      gap: 8
+    },
+    miniCart: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center'
+    },
+    miniCartText: {
+      fontSize: 13,
+      fontFamily: 'DMSans_500Medium',
+      fontWeight: '500',
+      color: c.textSecondary
+    },
+    miniCartTotal: {
+      fontSize: 15,
+      fontFamily: 'DMSans_700Bold',
+      fontWeight: '700',
+      color: c.text
+    },
+    bottomBarRow: {
+      flexDirection: 'row',
+      gap: 10
+    },
+    barBackButton: {
+      height: 56,
+      paddingHorizontal: 18,
+      borderRadius: 18,
+      backgroundColor: c.bgSecondary,
+      borderWidth: 1,
+      borderColor: c.border,
+      alignItems: 'center',
+      justifyContent: 'center'
+    },
+    barPrimaryButton: {
+      flex: 1,
+      height: 56,
+      borderRadius: 18,
+      backgroundColor: c.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 12
+    },
+
+    // Success
+    successContainer: {
+      flex: 1,
+      paddingHorizontal: 16,
+      justifyContent: 'center'
+    },
+    successCard: {
+      backgroundColor: c.card,
+      borderRadius: 22,
+      borderWidth: 1,
+      borderColor: c.border,
+      padding: 20,
+      alignItems: 'center',
+      gap: 6
+    },
+    successCheck: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      backgroundColor: c.statusActive,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 8
+    },
+    successCheckText: {
+      fontSize: 26,
+      fontFamily: 'DMSans_700Bold',
+      fontWeight: '700',
+      color: c.primaryText
+    },
+    successTitle: {
+      fontSize: 20,
+      fontFamily: 'DMSans_700Bold',
+      fontWeight: '700',
+      color: c.text,
+      letterSpacing: -0.8
+    },
+    successNumber: {
+      fontSize: 14,
+      fontFamily: 'DMSans_500Medium',
+      fontWeight: '500',
+      color: c.textSecondary
+    },
+    successTotal: {
+      fontSize: 28,
+      fontFamily: 'DMSans_700Bold',
+      fontWeight: '700',
+      color: c.text,
+      letterSpacing: -1.12,
+      marginTop: 4
+    },
+    successHint: {
+      fontSize: 13,
+      fontFamily: 'DMSans_400Regular',
+      fontWeight: '400',
+      color: c.textMuted,
+      textAlign: 'center',
+      marginTop: 4
+    },
+    successActions: {
+      gap: 10,
+      marginTop: 16
+    },
+    secondaryButton: {
+      height: 56,
+      borderRadius: 18,
+      backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: c.border,
+      alignItems: 'center',
+      justifyContent: 'center'
+    },
+    secondaryButtonText: {
+      fontSize: 16,
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600',
+      color: c.text
+    },
+    textButton: {
+      paddingVertical: 14,
+      alignItems: 'center'
+    },
+    textButtonText: {
+      fontSize: 15,
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600',
+      color: c.textSecondary
     },
 
     // Navigation Bar

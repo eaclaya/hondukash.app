@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { Tabs, useRouter } from 'expo-router'
 import { StyleSheet, View } from 'react-native'
-import { StackActions, CommonActions } from '@react-navigation/native'
+import { CommonActions, getFocusedRouteNameFromRoute, type RouteProp, type ParamListBase } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { HomeIcon, InvoicesIcon, ClientsIcon, ProductsIcon, SettingsIcon } from '@/components/TabIcons'
 import InitialSyncOverlay from '@/components/InitialSyncOverlay'
@@ -24,6 +24,18 @@ export default function TabLayout() {
   const { canViewInvoices, canViewQuotes } = useFeatureAccess()
   const invoicesTabTitle = !canViewInvoices && canViewQuotes ? t('tabs.quotes') : t('tabs.invoices')
   const styles = useMemo(() => createStyles(colors), [colors])
+  const tabBarStyle = useMemo(
+    () => [styles.tabBar, { paddingBottom: Math.max(insets.bottom, 4) }],
+    [styles, insets.bottom],
+  )
+
+  // The tab bar belongs to browse screens only (each stack's `index`). Detail,
+  // create, edit and selection screens hide it so their primary action has the
+  // bottom of the screen to itself.
+  const tabBarFor = (route: RouteProp<ParamListBase, string>) => {
+    const nested = getFocusedRouteNameFromRoute(route)
+    return nested && nested !== 'index' ? { display: 'none' as const } : tabBarStyle
+  }
 
   const { sync } = useSync()
   const isSyncing = useSyncStore((s) => s.isSyncing)
@@ -52,7 +64,7 @@ export default function TabLayout() {
         tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.placeholder,
         tabBarLabelStyle: styles.tabLabel,
-        tabBarStyle: [styles.tabBar, { paddingBottom: Math.max(insets.bottom, 4) }],
+        tabBarStyle,
         headerStyle: styles.header,
         headerTitleStyle: styles.headerTitle,
         headerTintColor: colors.text,
@@ -68,7 +80,8 @@ export default function TabLayout() {
       />
       <Tabs.Screen
         name="invoices"
-        options={{
+        options={({ route }) => ({
+          tabBarStyle: tabBarFor(route),
           title: invoicesTabTitle,
           tabBarIcon: ({ color, focused }) => (
             <View>
@@ -77,7 +90,7 @@ export default function TabLayout() {
             </View>
           ),
           headerShown: false,
-        }}
+        })}
         listeners={({ navigation }) => ({
           tabPress: (e) => {
             if (navigation.isFocused()) {
@@ -93,7 +106,6 @@ export default function TabLayout() {
                       return {
                         ...r,
                         state: {
-                          ...r.state,
                           index: 0,
                           routes: [{ name: 'index' }],
                         },
@@ -115,11 +127,12 @@ export default function TabLayout() {
       />
       <Tabs.Screen
         name="clients"
-        options={{
+        options={({ route }) => ({
+          tabBarStyle: tabBarFor(route),
           title: t('tabs.clients'),
           tabBarIcon: ({ color, focused }) => <ClientsIcon color={color} active={focused} />,
           headerShown: false,
-        }}
+        })}
         listeners={({ navigation }) => ({
           tabPress: (e) => {
             if (navigation.isFocused()) {
@@ -135,7 +148,6 @@ export default function TabLayout() {
                       return {
                         ...r,
                         state: {
-                          ...r.state,
                           index: 0,
                           routes: [{ name: 'index' }],
                         },
@@ -157,11 +169,12 @@ export default function TabLayout() {
       />
       <Tabs.Screen
         name="products"
-        options={{
+        options={({ route }) => ({
+          tabBarStyle: tabBarFor(route),
           title: t('tabs.products'),
           tabBarIcon: ({ color, focused }) => <ProductsIcon color={color} active={focused} />,
           headerShown: false,
-        }}
+        })}
         listeners={({ navigation }) => ({
           tabPress: (e) => {
             if (navigation.isFocused()) {
@@ -177,7 +190,6 @@ export default function TabLayout() {
                       return {
                         ...r,
                         state: {
-                          ...r.state,
                           index: 0,
                           routes: [{ name: 'index' }],
                         },
@@ -199,11 +211,12 @@ export default function TabLayout() {
       />
       <Tabs.Screen
         name="settings"
-        options={{
+        options={({ route }) => ({
+          tabBarStyle: tabBarFor(route),
           title: t('tabs.settings'),
           tabBarIcon: ({ color, focused }) => <SettingsIcon color={color} active={focused} />,
           headerShown: false,
-        }}
+        })}
       />
     </Tabs>
   )

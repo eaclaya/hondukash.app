@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator, Image } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { database } from '@/db';
 import { Q } from '@nozbe/watermelondb';
 import { formatCurrency } from '@/shared/utils';
@@ -15,11 +16,15 @@ import type TaxRate from '@/db/models/TaxRate';
 import type PriceListProduct from '@/db/models/PriceListProduct';
 import type PriceList from '@/db/models/PriceList';
 
+// Products have no reorder / min-stock field locally; keep in sync with the products list.
+const LOW_STOCK_THRESHOLD = 5;
+
 export default function ProductDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { store: currentStore } = useAuthStore();
   const { t } = useTranslation();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [product, setProduct] = useState<Product | null>(null);
   const [productStore, setProductStore] = useState<ProductStore | null>(null);
@@ -150,11 +155,18 @@ export default function ProductDetailScreen() {
 
   const salePrice = calcSalePrice(effectivePrice);
 
+  const stockQty = productStore ? productStore.quantity : 0;
+  const stockStatus: 'available' | 'low' | 'out' = stockQty <= 0 ? 'out' : stockQty <= LOW_STOCK_THRESHOLD ? 'low' : 'available';
+  const stockColor = stockStatus === 'out' ? colors.danger : stockStatus === 'low' ? colors.warning : colors.statusActive;
+  const stockBg = stockStatus === 'out' ? colors.dangerBg : stockStatus === 'low' ? colors.warningBg : colors.successBg;
+  const stockLabel =
+    stockStatus === 'out' ? t('products.outOfStock') : stockStatus === 'low' ? t('products.lowStock') : t('products.available');
+
   const hasImage = product.images.length > 0;
   const imageSource = hasImage ? { uri: product.images[0].url } : require('@/../assets/img/placeholder.png');
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.container} contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
       <Stack.Screen options={{ title: product.name }} />
 
       {/* Product Image */}
@@ -167,6 +179,11 @@ export default function ProductDetailScreen() {
           {product.isService && (
             <View style={styles.serviceBadge}>
               <Text style={styles.serviceBadgeText}>{t('products.service')}</Text>
+            </View>
+          )}
+          {productStore && !product.isService && (
+            <View style={[styles.statusBadge, { backgroundColor: stockBg }]}>
+              <Text style={[styles.statusBadgeText, { color: stockColor }]}>{stockLabel}</Text>
             </View>
           )}
           <View style={[styles.statusBadge, product.isActive ? styles.activeBadge : styles.inactiveBadge]}>
@@ -241,7 +258,7 @@ export default function ProductDetailScreen() {
           <View style={styles.infoCard}>
             <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>{t('products.stock')}</Text>
-              <Text style={[styles.infoValue, productStore.quantity <= 0 && styles.outOfStock]}>
+              <Text style={[styles.infoValue, stockStatus !== 'available' && { color: stockColor }]}>
                 {t('products.units', { count: productStore.quantity })}
               </Text>
             </View>
@@ -298,8 +315,7 @@ const createStyles = (c: Colors) =>
       backgroundColor: c.bgSecondary
     },
     content: {
-      padding: 28,
-      paddingBottom: 40
+      padding: 16
     },
     loadingContainer: {
       flex: 1,
@@ -329,18 +345,19 @@ const createStyles = (c: Colors) =>
       marginBottom: 16
     },
     header: {
-      marginBottom: 24
+      marginBottom: 20
     },
     productName: {
-      fontSize: 28,
+      fontSize: 24,
       fontFamily: 'DMSans_700Bold',
       fontWeight: '700',
       color: c.text,
-      letterSpacing: -1.12,
+      letterSpacing: -0.96,
       marginBottom: 8
     },
     badges: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       gap: 8
     },
     serviceBadge: {
@@ -382,7 +399,7 @@ const createStyles = (c: Colors) =>
       color: c.danger
     },
     section: {
-      marginBottom: 24
+      marginBottom: 20
     },
     sectionTitle: {
       fontSize: 11,
@@ -391,12 +408,13 @@ const createStyles = (c: Colors) =>
       color: c.textMuted,
       textTransform: 'uppercase',
       letterSpacing: 0.66,
-      marginBottom: 12
+      marginBottom: 8
     },
     infoCard: {
       backgroundColor: c.card,
       borderRadius: 20,
-      padding: 20,
+      paddingHorizontal: 16,
+      paddingVertical: 6,
       borderWidth: 1,
       borderColor: c.border
     },
@@ -404,17 +422,21 @@ const createStyles = (c: Colors) =>
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
+      gap: 12,
       paddingVertical: 10,
       borderBottomWidth: 1,
       borderBottomColor: c.borderLight
     },
     infoLabel: {
+      flexShrink: 1,
       fontSize: 14,
       fontFamily: 'DMSans_400Regular',
       fontWeight: '400',
       color: c.textSecondary
     },
     infoValue: {
+      flexShrink: 1,
+      textAlign: 'right',
       fontSize: 14,
       fontFamily: 'DMSans_500Medium',
       fontWeight: '500',
@@ -444,6 +466,7 @@ const createStyles = (c: Colors) =>
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
+      gap: 12,
       paddingVertical: 10,
       borderBottomWidth: 1,
       borderBottomColor: c.borderLight
