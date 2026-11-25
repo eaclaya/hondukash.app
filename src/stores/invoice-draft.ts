@@ -346,7 +346,8 @@ export const useInvoiceDraftStore = create<InvoiceDraftState>((set, get) => ({
   },
 
   setDocumentType: (documentType) => set({ documentType }),
-  setPaymentType: (paymentType) => set({ paymentType }),
+  // A cash sale has no due date; a stale one would reach the push as credit days.
+  setPaymentType: (paymentType) => set(paymentType === 'cash' ? { paymentType, dueDate: null } : { paymentType }),
   setDueDate: (dueDate) => set({ dueDate }),
   setNotes: (notes) => set({ notes }),
   setSalesmanId: (salesmanId) => set({ salesmanId }),

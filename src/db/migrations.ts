@@ -3,6 +3,28 @@ import { schemaMigrations, addColumns } from '@nozbe/watermelondb/Schema/migrati
 export default schemaMigrations({
   migrations: [
     {
+      // A quote line tells the push which part of its discount was typed (the rest came from
+      // rules); without it the whole discount counts as typed and needs invoices:apply_discount.
+      toVersion: 10,
+      steps: [
+        addColumns({
+          table: 'quotes',
+          columns: [
+            { name: 'price_list_id', type: 'string', isOptional: true },
+            { name: 'discount_amount', type: 'number', isOptional: true },
+          ],
+        }),
+        addColumns({
+          table: 'quote_items',
+          columns: [
+            { name: 'manual_discount_type', type: 'string', isOptional: true },
+            { name: 'manual_discount_value', type: 'number', isOptional: true },
+            { name: 'price_list_id', type: 'string', isOptional: true },
+          ],
+        }),
+      ],
+    },
+    {
       // Pricing-engine inputs (tags, tax exemptions) and the client credit standing the checkout
       // contract asks a device to check. Existing rows get them on the full pull the sync engine
       // runs once after this migration (FULL_PULL_SCHEMA in src/sync/engine.ts).

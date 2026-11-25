@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildEmbeddedPayment, changeDue, tenderProblem } from './payments'
+import { accountForMethod, accountsForMethod, buildEmbeddedPayment, changeDue, tenderProblem } from './payments'
 
 describe('a cash sale is paid with what was handed over', () => {
   it('refuses cash short of the total, or none at all', () => {
@@ -27,5 +27,29 @@ describe('a cash sale is paid with what was handed over', () => {
 
   it('embeds nothing without a method and an account', () => {
     expect(buildEmbeddedPayment({ method: 'cash', accountId: null, total: 1, cashTendered: 1, referenceNumber: null, paymentDate: 'x' })).toBeNull()
+  })
+})
+
+describe('each method posts to an account that can take it', () => {
+  const accounts = [
+    { id: 'cash', code: '1110', name: 'Caja', label: '1110 Caja', is_cash_account: true, is_bank_account: false },
+    { id: 'bank', code: '1120', name: 'Banco', label: '1120 Banco', is_cash_account: false, is_bank_account: true },
+  ]
+  const flagged = { methods: [{ value: 'cash', label: 'Efectivo' }, { value: 'credit_card', label: 'Tarjeta' }, { value: 'other', label: 'Otro' }], accounts }
+
+  it('reads the accounts the config lists for the method', () => {
+    const listed = { methods: [{ value: 'cash', label: 'Efectivo', account_ids: ['bank'] }], accounts }
+    expect(accountsForMethod(listed, 'cash').map((a) => a.id)).toEqual(['bank'])
+  })
+
+  it('falls back to the account flags', () => {
+    expect(accountsForMethod(flagged, 'cash').map((a) => a.id)).toEqual(['cash'])
+    expect(accountsForMethod(flagged, 'credit_card').map((a) => a.id)).toEqual(['bank'])
+    expect(accountsForMethod(flagged, 'other').map((a) => a.id)).toEqual(['cash', 'bank'])
+  })
+
+  it('moves a card payment off the cash account', () => {
+    expect(accountForMethod(flagged, 'credit_card', 'cash')).toBe('bank')
+    expect(accountForMethod(flagged, 'other', 'cash')).toBe('cash')
   })
 })

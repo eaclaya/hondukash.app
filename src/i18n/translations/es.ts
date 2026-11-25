@@ -418,6 +418,13 @@ const es = {
     paymentMethod: 'Método de Pago',
     paymentAccount: 'Cuenta',
     referenceNumber: 'Referencia # (opcional)',
+    creditRefused: {
+      not_permitted: 'No tiene permiso para vender al crédito.',
+      typed_name: 'Un nombre escrito a mano no puede comprar al crédito.',
+      not_authorized: 'Este cliente no está autorizado para comprar al crédito.',
+      missing_contact: 'Para vender al crédito, el cliente necesita teléfono y dirección (calle o ciudad).',
+      over_limit: 'Esta venta supera el crédito disponible del cliente.',
+    },
     cashMissing: 'Falta',
     change: 'Cambio',
     cashShort: 'El efectivo recibido no cubre el total de {total}.',

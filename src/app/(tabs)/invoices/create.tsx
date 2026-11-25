@@ -19,10 +19,12 @@ import { Q } from '@nozbe/watermelondb';
 import { useInvoiceDraftStore } from '@/stores/invoice-draft';
 import { useAuthStore } from '@/stores/auth';
 import { useConfigStore } from '@/stores/config';
-import { formatCurrency, toISODate, matchesKeywords } from '@/shared/utils';
+import { formatCurrency, matchesKeywords } from '@/shared/utils';
 import { canApplyManualDiscount } from '@/shared/utils/calculations';
 import { exceedsDiscountThreshold } from '@/shared/pricing/line_discounts';
-import { buildEmbeddedPayment, changeDue, tenderProblem } from '@/shared/utils/payments';
+import { accountForMethod, accountsForMethod, buildEmbeddedPayment, changeDue, tenderProblem } from '@/shared/utils/payments';
+import { addDays, businessDate, daysBetween } from '@/shared/checkout/businessDate';
+import { creditRefusal, creditSettings, selectableTerms, type CreditClient } from '@/shared/checkout/credit';
 import { usePricingEngine } from '@/hooks/usePricingEngine';
 import type PriceList from '@/db/models/PriceList';
 import { useTranslation } from '@/i18n';
@@ -138,7 +140,8 @@ function SelectClientStep() {
   const [search, setSearch] = useState('');
 
   useEffect(() => {
-    const sub = database.get<Client>('clients').query().observe().subscribe(setClients);
+    // An inactive client cannot be sold to: the push refuses it as client_not_found.
+    const sub = database.get<Client>('clients').query(Q.where('is_active', true)).observe().subscribe(setClients);
     return () => sub.unsubscribe();
   }, []);
 
@@ -431,6 +434,76 @@ function AddProductsStep() {
 
 // ---------- Step 2: Review ----------
 
+/** The client on the draft, and the record its credit is read from (its parent, for a contact). */
+function useDraftClient(clientId: string | null): { client: Client | null; billing: Client | null } {
+  const [client, setClient] = useState<Client | null>(null);
+  const [billing, setBilling] = useState<Client | null>(null);
+  useEffect(() => {
+    if (!clientId) {
+      setClient(null);
+      return;
+    }
+    const sub = database.get<Client>('clients').findAndObserve(clientId).subscribe({
+      next: setClient,
+      error: () => setClient(null),
+    });
+    return () => sub.unsubscribe();
+  }, [clientId]);
+  useEffect(() => {
+    const parentId = client?.parentId;
+    if (!parentId) {
+      setBilling(null);
+      return;
+    }
+    const sub = database.get<Client>('clients').findAndObserve(parentId).subscribe({
+      next: setBilling,
+      error: () => setBilling(null),
+    });
+    return () => sub.unsubscribe();
+  }, [client?.parentId]);
+  return { client, billing };
+}
+
+/** A line's discount split into what pricing rules took and what the seller typed. */
+function discountParts(item: { appliedRulesJson: string | null; discountAmount: number }): {
+  rules: number;
+  manual: number;
+  ruleNames: string[];
+} {
+  let applied: Array<{ rule_type?: string; rule_name?: string; discount_amount?: number }> = [];
+  try {
+    applied = item.appliedRulesJson ? JSON.parse(item.appliedRulesJson) : [];
+  } catch {
+    applied = [];
+  }
+  const isManual = (type?: string) => type === 'manual_percentage' || type === 'manual_fixed';
+  const rules = applied.filter((r) => !isManual(r.rule_type));
+  const ruleTotal = rules.reduce((sum, r) => sum + Math.max(Number(r.discount_amount ?? 0), 0), 0);
+  // The line's discount is capped at the line and by the cost floor; whatever survives the rules is typed.
+  const ruleShare = Math.min(ruleTotal, item.discountAmount);
+  return {
+    rules: ruleShare,
+    manual: Math.max(item.discountAmount - ruleShare, 0),
+    ruleNames: rules.filter((r) => Number(r.discount_amount ?? 0) > 0).map((r) => r.rule_name ?? '').filter(Boolean),
+  };
+}
+
+function toCreditClient(c: Client): CreditClient {
+  let address: Record<string, unknown> | null = null;
+  try {
+    address = c.addressJson ? JSON.parse(c.addressJson) : null;
+  } catch {
+    address = null;
+  }
+  return {
+    phone: c.phone,
+    address,
+    creditAllowed: c.creditAllowed,
+    creditLimit: c.creditLimit,
+    balance: Number(c.balance ?? 0),
+  };
+}
+
 function ReviewStep() {
   const draft = useInvoiceDraftStore();
   const { store } = useAuthStore();
@@ -439,10 +512,34 @@ function ReviewStep() {
   const s = useMemo(() => createStyles(colors), [colors]);
   const invoiceCfg = useConfigStore((st) => st.config?.invoices);
   const pricingCfg = useConfigStore((st) => st.config?.pricing);
-  const { canApplyDeepDiscount } = useFeatureAccess();
+  const { canApplyDeepDiscount, canApplyDiscount, canSetPaymentType, canSetCreditDays } = useFeatureAccess();
   const discountApprovalThreshold = invoiceCfg?.discount_approval_threshold ?? null;
-  const DUE_DAY_OPTIONS = [15, 30, 45, 60, 90] as const;
-  const [selectedDueDays, setSelectedDueDays] = useState<number | null>(null);
+  const tenantTimezone = useConfigStore((st) => st.config?.accounting?.timezone ?? null);
+  const credit = useMemo(() => creditSettings(invoiceCfg?.credit), [invoiceCfg?.credit]);
+  const dueDayOptions = selectableTerms(credit, canSetCreditDays);
+  const today = businessDate(new Date(), tenantTimezone);
+  const selectedDueDays = draft.dueDate ? daysBetween(today, draft.dueDate) : null;
+  const { client: saleClient, billing: billingClient } = useDraftClient(draft.clientId);
+  const creditBlock = creditRefusal({
+    canSetPaymentType,
+    typedName: false,
+    credit,
+    client: saleClient ? toCreditClient(saleClient) : null,
+    billing: billingClient ? toCreditClient(billingClient) : null,
+    total: draft.total,
+  });
+
+  // A sale the push would refuse on credit goes back to cash, and a credit sale always has a term.
+  useEffect(() => {
+    if (draft.paymentType === 'credit' && creditBlock) draft.setPaymentType('cash');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creditBlock, draft.paymentType]);
+
+  const chooseCredit = () => {
+    if (creditBlock) return;
+    draft.setPaymentType('credit');
+    if (!draft.dueDate && credit.default) draft.setDueDate(addDays(today, credit.default));
+  };
   const [editingDiscountIndex, setEditingDiscountIndex] = useState<number | null>(null);
   const [customDiscountValue, setCustomDiscountValue] = useState('');
   const discountEnabled = invoiceCfg?.discount_enabled ?? false;
@@ -482,7 +579,9 @@ function ReviewStep() {
     return pl?.name ?? null;
   };
 
+  // Without invoices:apply_discount a typed discount gets the push refused (decision 3): hide it.
   const isManualDiscountAllowed = (item: typeof draft.items[0]) => {
+    if (!canApplyDiscount) return false;
     const priceWasModified = item.hasListPrice || (item.appliedRulesJson !== null && item.appliedRulesJson !== '[]');
     return canApplyManualDiscount(discountEnabled, discountAppliesTo, priceWasModified);
   };
@@ -654,7 +753,7 @@ function ReviewStep() {
                     </TouchableOpacity>
                   );
                 })}
-                {item.discountAmount > 0 && (
+                {discountParts(item).manual > 0 && (
                   <TouchableOpacity
                     onPress={() => handleClearDiscount(index)}
                     style={s.discountClearBtn}
@@ -662,7 +761,7 @@ function ReviewStep() {
                     accessibilityRole="button"
                     accessibilityLabel={t('createInvoice.clearDiscount')}
                   >
-                    <Text style={s.discountApplied}>−{formatCurrency(item.discountAmount)} ×</Text>
+                    <Text style={s.discountApplied}>−{formatCurrency(discountParts(item).manual)} ×</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -698,7 +797,7 @@ function ReviewStep() {
                   </View>
                 ) : (
                   <TouchableOpacity
-                    style={[s.discountChip, item.discountAmount > 0 && s.discountChipActive]}
+                    style={[s.discountChip, discountParts(item).manual > 0 && s.discountChipActive]}
                     onPress={() => {
                       setEditingDiscountIndex(index);
                       setCustomDiscountValue(item.manualDiscountValue > 0 ? String(item.manualDiscountValue) : '');
@@ -706,12 +805,12 @@ function ReviewStep() {
                     accessibilityRole="button"
                     accessibilityLabel={t('invoices.discount')}
                   >
-                    <Text style={[s.discountChipText, item.discountAmount > 0 && s.discountChipTextActive]}>
-                      {item.discountAmount > 0 ? formatCurrency(item.manualDiscountValue) : t('invoices.discount')}
+                    <Text style={[s.discountChipText, discountParts(item).manual > 0 && s.discountChipTextActive]}>
+                      {discountParts(item).manual > 0 ? formatCurrency(item.manualDiscountValue) : t('invoices.discount')}
                     </Text>
                   </TouchableOpacity>
                 )}
-                {item.discountAmount > 0 && (
+                {discountParts(item).manual > 0 && (
                   <TouchableOpacity
                     onPress={() => handleClearDiscount(index)}
                     style={s.discountClearBtn}
@@ -719,14 +818,15 @@ function ReviewStep() {
                     accessibilityRole="button"
                     accessibilityLabel={t('createInvoice.clearDiscount')}
                   >
-                    <Text style={s.discountApplied}>−{formatCurrency(item.discountAmount)} ×</Text>
+                    <Text style={s.discountApplied}>−{formatCurrency(discountParts(item).manual)} ×</Text>
                   </TouchableOpacity>
                 )}
               </View>
             )}
-            {!discountEnabled && item.discountAmount > 0 && (
+            {/* What pricing rules took off: shown, not clearable; the seller's own discount is above. */}
+            {discountParts(item).rules > 0 && (
               <Text style={s.discountApplied}>
-                −{formatCurrency(item.discountAmount)} {t('invoices.discount').toLowerCase()}
+                −{formatCurrency(discountParts(item).rules)} {discountParts(item).ruleNames.join(', ') || t('invoices.discount').toLowerCase()}
               </Text>
             )}
             {item.belowCost && (
@@ -772,15 +872,21 @@ function ReviewStep() {
           >
             <Text style={[s.paymentOptionText, draft.paymentType === 'cash' && s.paymentOptionTextActive]}>{t('invoices.cash')}</Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            style={[s.paymentOption, draft.paymentType === 'credit' && s.paymentOptionActive]}
-            onPress={() => draft.setPaymentType('credit')}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: draft.paymentType === 'credit' }}
-          >
-            <Text style={[s.paymentOptionText, draft.paymentType === 'credit' && s.paymentOptionTextActive]}>{t('invoices.credit')}</Text>
-          </TouchableOpacity>
+          {canSetPaymentType && (
+            <TouchableOpacity
+              style={[s.paymentOption, draft.paymentType === 'credit' && s.paymentOptionActive, !!creditBlock && s.paymentOptionDisabled]}
+              onPress={chooseCredit}
+              disabled={!!creditBlock}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: draft.paymentType === 'credit', disabled: !!creditBlock }}
+            >
+              <Text style={[s.paymentOptionText, draft.paymentType === 'credit' && s.paymentOptionTextActive]}>{t('invoices.credit')}</Text>
+            </TouchableOpacity>
+          )}
         </View>
+        {canSetPaymentType && creditBlock && creditBlock !== 'not_permitted' && (
+          <Text style={s.helperText}>{t(`createInvoice.creditRefused.${creditBlock}`)}</Text>
+        )}
       </View>
 
       {/* Due Days (credit only) */}
@@ -788,21 +894,14 @@ function ReviewStep() {
         <View style={s.reviewSection}>
           <Text style={s.reviewLabel}>{t('createInvoice.dueDaysLabel')}</Text>
           <View style={s.dueDaysRow}>
-            {DUE_DAY_OPTIONS.map((days) => {
+            {dueDayOptions.map((days) => {
               const isSelected = selectedDueDays === days;
               return (
                 <TouchableOpacity
                   key={days}
                   style={[s.dueDayChip, isSelected && s.dueDayChipSelected]}
-                  onPress={() => {
-                    setSelectedDueDays(days);
-                    const due = new Date();
-                    due.setDate(due.getDate() + days);
-                    const yyyy = due.getFullYear();
-                    const mm = String(due.getMonth() + 1).padStart(2, '0');
-                    const dd = String(due.getDate()).padStart(2, '0');
-                    draft.setDueDate(`${yyyy}-${mm}-${dd}`);
-                  }}
+                  // Counted from the tenant's day, the same day the sale is issued on.
+                  onPress={() => draft.setDueDate(addDays(today, days))}
                   activeOpacity={0.7}
                 >
                   <Text style={[s.dueDayChipText, isSelected && s.dueDayChipTextSelected]}>
@@ -927,9 +1026,11 @@ function ConfirmStep({ onSave, onCancel, isSaving }: { onSave: () => void; onCan
   const { t } = useTranslation();
   const { colors } = useTheme();
   const s = useMemo(() => createStyles(colors), [colors]);
-  const { canInvoice, canQuote } = useFeatureAccess();
+  const { canInvoice, canQuote, canAddPayment } = useFeatureAccess();
   const paymentsCfg = useConfigStore((st) => st.config?.payments);
-  const showPaymentSection = draft.paymentType === 'cash' && draft.documentType === 'invoice' && paymentsCfg && paymentsCfg.methods.length > 0;
+  // Without invoices:add_payment the sale is pushed unpaid: an embedded payment gets it refused.
+  const showPaymentSection = canAddPayment && draft.paymentType === 'cash' && draft.documentType === 'invoice' && paymentsCfg && paymentsCfg.methods.length > 0;
+  const methodAccounts = accountsForMethod(paymentsCfg, draft.paymentMethod);
   const [methodPickerVisible, setMethodPickerVisible] = useState(false);
   const [accountPickerVisible, setAccountPickerVisible] = useState(false);
 
@@ -944,16 +1045,8 @@ function ConfirmStep({ onSave, onCancel, isSaving }: { onSave: () => void; onCan
   // Auto-select account based on payment method
   useEffect(() => {
     if (!showPaymentSection || !paymentsCfg || !draft.paymentMethod) return;
-    const isCash = draft.paymentMethod === 'cash';
-    const isBank = draft.paymentMethod === 'bank_transfer';
-    const autoAccount = paymentsCfg.accounts.find((a) =>
-      isCash ? a.is_cash_account : isBank ? a.is_bank_account : false
-    );
-    if (autoAccount) {
-      draft.setPaymentAccountId(autoAccount.id);
-    } else if (!draft.paymentAccountId && paymentsCfg.accounts.length > 0) {
-      draft.setPaymentAccountId(paymentsCfg.accounts[0].id);
-    }
+    // Re-pick on every method change: a card payment left on the cash account is refused.
+    draft.setPaymentAccountId(accountForMethod(paymentsCfg, draft.paymentMethod, draft.paymentAccountId));
   }, [draft.paymentMethod, showPaymentSection]);
 
   const selectedMethodLabel = paymentsCfg?.methods.find((m) => m.value === draft.paymentMethod)?.label;
@@ -1146,7 +1239,7 @@ function ConfirmStep({ onSave, onCancel, isSaving }: { onSave: () => void; onCan
           <View style={s.pickerModalContent}>
             <Text style={s.modalTitle}>{t('createInvoice.paymentAccount')}</Text>
             <FlatList
-              data={paymentsCfg?.accounts ?? []}
+              data={methodAccounts}
               keyExtractor={(item) => item.id}
               style={s.pickerList}
               renderItem={({ item }) => {
@@ -1188,7 +1281,7 @@ export default function CreateInvoiceScreen() {
   const { isConnected } = useNetworkStatus();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { canInvoice, canQuote, canApplyDeepDiscount } = useFeatureAccess();
+  const { canInvoice, canQuote, canApplyDeepDiscount, canAddPayment } = useFeatureAccess();
   const [isSaving, setIsSaving] = useState(false);
   const insets = useSafeAreaInsets();
   // Set after a new document is saved; shows the success screen with next actions
@@ -1223,21 +1316,21 @@ export default function CreateInvoiceScreen() {
   }, []);
 
   const embeddedPaymentJson = (): string | null => {
-    if (draft.documentType !== 'invoice' || draft.paymentType !== 'cash') return null;
+    if (!canAddPayment || draft.documentType !== 'invoice' || draft.paymentType !== 'cash') return null;
     const payment = buildEmbeddedPayment({
       method: draft.paymentMethod,
       accountId: draft.paymentAccountId,
       total: draft.total,
       cashTendered: draft.cashTendered,
       referenceNumber: draft.referenceNumber,
-      paymentDate: toISODate(),
+      paymentDate: businessDate(new Date(), useConfigStore.getState().config?.accounting?.timezone),
     });
     return payment ? JSON.stringify(payment) : null;
   };
 
   const handleSave = async () => {
     if (draft.items.length === 0) return;
-    if (draft.documentType === 'invoice' && draft.paymentType === 'cash'
+    if (canAddPayment && draft.documentType === 'invoice' && draft.paymentType === 'cash'
       && tenderProblem(draft.paymentMethod, draft.cashTendered, draft.total)) {
       Alert.alert(t('common.validation'), t('createInvoice.cashShort', { total: formatCurrency(draft.total) }));
       return;
@@ -1314,11 +1407,13 @@ export default function CreateInvoiceScreen() {
             q.clientId = draft.clientId;
             q.storeId = authStore.store?.id ?? '';
             q.status = 'draft';
-            q.issueDate = toISODate();
+            q.issueDate = businessDate(new Date(), useConfigStore.getState().config?.accounting?.timezone);
             q.expiryDate = draft.dueDate;
             q.subtotal = draft.subtotal;
             q.taxAmount = draft.taxAmount;
             q.total = draft.total;
+            q.discountAmount = draft.discountAmount;
+            q.priceListId = draft.invoicePriceListId;
             q.notes = draft.notes;
             q.isLocal = true;
             q.serverCreatedAt = Date.now();
@@ -1335,6 +1430,10 @@ export default function CreateInvoiceScreen() {
               qi.discountAmount = item.discountAmount;
               qi.taxAmount = item.taxAmount;
               qi.total = item.total;
+              qi.appliedRulesJson = item.appliedRulesJson;
+              qi.manualDiscountType = item.manualDiscountType;
+              qi.manualDiscountValue = item.manualDiscountValue;
+              qi.priceListId = item.priceListId;
             });
           }
 
@@ -1354,7 +1453,7 @@ export default function CreateInvoiceScreen() {
             inv.storeId = authStore.store?.id ?? '';
             inv.status = 'draft';
             inv.paymentType = draft.paymentType;
-            inv.issueDate = toISODate();
+            inv.issueDate = businessDate(new Date(), useConfigStore.getState().config?.accounting?.timezone);
             inv.dueDate = draft.dueDate;
             inv.subtotal = draft.subtotal;
             inv.taxAmount = draft.taxAmount;
@@ -1402,7 +1501,7 @@ export default function CreateInvoiceScreen() {
       const snapshot: ShareableDocument = {
         title: `${savedType === 'quote' ? t('createInvoice.quoteType') : t('invoices.invoice')} ${savedNumber}`.trim(),
         clientName: draft.clientName ?? undefined,
-        issueDate: toISODate(),
+        issueDate: businessDate(new Date(), useConfigStore.getState().config?.accounting?.timezone),
         dueDate: draft.dueDate,
         items: draft.items.map((i) => ({ name: i.productName, quantity: i.quantity, total: i.total })),
         total: draft.total,
@@ -2277,6 +2376,9 @@ const createStyles = (c: Colors) =>
     },
     paymentOptionTextActive: {
       color: c.primaryText
+    },
+    paymentOptionDisabled: {
+      opacity: 0.45
     },
     input: {
       backgroundColor: c.bgSecondary,

@@ -266,6 +266,11 @@ async function formatQuoteForPush(quote: any, clientIdMappings: Record<string, s
     tax_amount: item._raw.tax_amount,
     total: item._raw.total,
     applied_rules_json: item._raw.applied_rules_json,
+    // The typed part of the discount; the rest is the rules'. Without it the push counts the
+    // whole discount as typed and refuses users without invoices:apply_discount.
+    manual_discount_type: item._raw.manual_discount_type || null,
+    manual_discount_value: item._raw.manual_discount_value ?? 0,
+    price_list_id: item._raw.price_list_id || null,
   }));
 
   // Resolve client_id: WDB local id → server UUID
@@ -282,6 +287,7 @@ async function formatQuoteForPush(quote: any, clientIdMappings: Record<string, s
     tax_amount: quote.tax_amount,
     total: quote.total,
     notes: quote.notes,
+    price_list_id: quote.price_list_id || null,
     tags: quote.tags_json ? JSON.parse(quote.tags_json) : [],
     meta: quote.meta_json ? JSON.parse(quote.meta_json) : {},
     items: quoteItems,

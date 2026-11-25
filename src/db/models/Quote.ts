@@ -22,6 +22,8 @@ export default class Quote extends Model {
   @text('notes') notes!: string | null
   @field('tags_json') tagsJson!: string | null
   @field('meta_json') metaJson!: string | null
+  @field('price_list_id') priceListId!: string | null
+  @field('discount_amount') discountAmount!: number | null
   @field('is_local') isLocal!: boolean
   @field('server_created_at') serverCreatedAt!: number | null
 

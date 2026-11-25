@@ -420,6 +420,13 @@ const en: Translations = {
     paymentMethod: 'Payment Method',
     paymentAccount: 'Account',
     referenceNumber: 'Reference # (optional)',
+    creditRefused: {
+      not_permitted: 'You may not sell on credit.',
+      typed_name: 'A typed-in name cannot buy on credit.',
+      not_authorized: 'This client is not authorized to buy on credit.',
+      missing_contact: 'To sell on credit the client needs a phone and an address (street or city).',
+      over_limit: 'This sale is over the client\'s available credit.',
+    },
     cashMissing: 'Missing',
     change: 'Change',
     cashShort: 'The cash received does not cover the total of {total}.',

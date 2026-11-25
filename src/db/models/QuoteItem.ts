@@ -18,6 +18,9 @@ export default class QuoteItem extends Model {
   @field('tax_amount') taxAmount!: number
   @field('total') total!: number
   @field('applied_rules_json') appliedRulesJson!: string | null
+  @field('manual_discount_type') manualDiscountType!: string | null
+  @field('manual_discount_value') manualDiscountValue!: number | null
+  @field('price_list_id') priceListId!: string | null
 
   @immutableRelation('quotes', 'quote_id') quote!: any
 }

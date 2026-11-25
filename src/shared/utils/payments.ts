@@ -1,4 +1,5 @@
 import { cents } from './calculations'
+import type { AppConfigPayments, PaymentAccount } from '@/shared/types'
 
 /**
  * The tender a pushed cash sale embeds (`payment` on `POST /api/v1/sync/invoices`).
@@ -48,4 +49,31 @@ export function buildEmbeddedPayment(input: {
     reference_number: input.method === 'cash' ? null : input.referenceNumber || null,
     cash_tendered: input.method === 'cash' ? cents(input.cashTendered) : 0,
   }
+}
+
+const BANK_METHODS = ['bank_transfer', 'check', 'credit_card', 'debit_card']
+
+/**
+ * The accounts a method may post to. The push refuses a cash payment into a bank account, or a
+ * card, check or transfer into a cash account (`TenantPaymentService::accountSupportsMethod()`,
+ * contract D §3.3 rule 13). The config names them per method; older configs only flag accounts.
+ */
+export function accountsForMethod(payments: AppConfigPayments | null | undefined, method: string | null): PaymentAccount[] {
+  if (!payments || !method) return []
+  const listed = payments.methods.find((m) => m.value === method)?.account_ids
+  if (Array.isArray(listed)) return payments.accounts.filter((a) => listed.includes(a.id))
+  if (method === 'cash') return payments.accounts.filter((a) => a.is_cash_account)
+  if (BANK_METHODS.includes(method)) return payments.accounts.filter((a) => a.is_bank_account)
+  return payments.accounts
+}
+
+/** The account to preselect: keep the current one if it still fits, else the first that does. */
+export function accountForMethod(
+  payments: AppConfigPayments | null | undefined,
+  method: string | null,
+  currentAccountId: string | null,
+): string | null {
+  const allowed = accountsForMethod(payments, method)
+  if (currentAccountId && allowed.some((a) => a.id === currentAccountId)) return currentAccountId
+  return (allowed.find((a) => a.is_register_default) ?? allowed[0])?.id ?? null
 }

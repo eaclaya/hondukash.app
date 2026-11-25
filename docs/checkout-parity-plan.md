@@ -56,24 +56,34 @@ do; `accounting.recoverable_purchase_tax` is not read yet. The old pricing helpe
 
 ## Phase 2 — Sales the server refuses (`rejected` / `invalid`)
 
-- [ ] 2.1 Business date: `issue_date` is UTC (`src/shared/utils/index.ts:28`), `due_date` local →
+- [x] 2.1 Business date: `issue_date` is UTC (`src/shared/utils/index.ts:28`), `due_date` local →
       after 18:00 Tegucigalpa a 30-day term is 29 → `credit_days_invalid`. Date from
       `config.accounting.today` / `timezone`.
-- [ ] 2.2 Hide the payment step without `invoices:add_payment`; push unpaid (`C:1222`).
-- [ ] 2.3 Filter deposit accounts by method (`payments.methods[].account_ids`), re-pick on method change
+- [x] 2.2 Hide the payment step without `invoices:add_payment`; push unpaid (`C:1222`).
+- [x] 2.3 Filter deposit accounts by method (`payments.methods[].account_ids`), re-pick on method change
       (card/check keeps a cash account today, `C:1235-1247`).
-- [ ] 2.4 Credit terms from `config.invoices.credit` (terms, default, maxTerm, exactDueDate) instead of
+- [x] 2.4 Credit terms from `config.invoices.credit` (terms, default, maxTerm, exactDueDate) instead of
       hard-coded `[15,30,45,60,90]` (`C:572`); hide credit without `invoices:set_payment_type`; lock to the
       default without `invoices:set_credit_days`; clear `dueDate` when switching to cash.
-- [ ] 2.5 Client columns (schema migration): `credit_limit`, `credit_allowed`, `parent_id`, `is_walk_in`,
+- [x] 2.5 Client columns (schema migration): `credit_limit`, `credit_allowed`, `parent_id`, `is_walk_in`,
       `is_preselected`, `salesman_type`, `field_rep_ids`, `tags`. Offline credit checks: phone + address,
       `credit_allowed` on the billing client when `requiresAuthorization`, limit (null/0/neg = unlimited).
-- [ ] 2.6 Hide manual discount controls without `invoices:apply_discount`; threshold over the whole line
+- [x] 2.6 Hide manual discount controls without `invoices:apply_discount`; threshold over the whole line
       discount (rules included), tolerance 0.0001.
-- [ ] 2.7 Quote push: send `manual_discount_type` / `manual_discount_value` (columns missing on
+- [x] 2.7 Quote push: send `manual_discount_type` / `manual_discount_value` (columns missing on
       `quote_items`) and `price_list_id`.
-- [ ] 2.8 Picker hides inactive clients; quick-create doesn't force active; hold invoices of `pending`
+- [~] 2.8 Picker hides inactive clients; quick-create doesn't force active; hold invoices of `pending`
       clients (`approval_statuses` in the push response).
+      Done: the picker hides inactive clients. Moved to 3.1: reading `approval_statuses` and holding a
+      pending client's sales (it needs the push-result handling). A client created on the device stays
+      active locally so it can be sold to at once; the server decides approval.
+
+Phase 2 notes: credit rules are `src/shared/checkout/credit.ts`, dates `businessDate.ts`, payment
+accounts `src/shared/utils/payments.ts`, all with tests. The review step hides credit without
+`invoices:set_payment_type`, greys it out with the reason when the client cannot buy on credit, and
+offers only the default term without `invoices:set_credit_days`. Rule discounts show by rule name, apart
+from the seller's own discount. `exactDueDate` still offers only the listed terms (a subset of what it
+allows). The limit check uses the synced `balance`, which may count other stores (contract B §6.3).
 
 ## Phase 3 — Sync robustness
 

@@ -24,6 +24,9 @@ export function useFeatureAccess() {
     canApplyDiscount: has('invoices:apply_discount'),
     canApplyDeepDiscount: has('invoices:apply_deep_discount'),
     canSellBelowCost: has('invoices:sell_below_cost'),
+    canSetPaymentType: has('invoices:set_payment_type'),
+    canSetCreditDays: has('invoices:set_credit_days'),
+    canAddPayment: has('invoices:add_payment'),
 
     // Quote permissions
     canViewQuotes: has('quotes:view'),
