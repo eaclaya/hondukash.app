@@ -3,6 +3,24 @@ import { schemaMigrations, addColumns } from '@nozbe/watermelondb/Schema/migrati
 export default schemaMigrations({
   migrations: [
     {
+      // The sale type a sale is filed under, and which lines carry a price the seller typed.
+      toVersion: 12,
+      steps: [
+        addColumns({
+          table: 'invoices',
+          columns: [{ name: 'invoice_type_id', type: 'string', isOptional: true }],
+        }),
+        addColumns({
+          table: 'invoice_items',
+          columns: [{ name: 'price_overridden', type: 'boolean', isOptional: true }],
+        }),
+        addColumns({
+          table: 'quote_items',
+          columns: [{ name: 'price_overridden', type: 'boolean', isOptional: true }],
+        }),
+      ],
+    },
+    {
       // Push outcomes the device keeps: a refused quote or client and why, a client still
       // pending approval, and the fiscal sequence (CAI) a sale was numbered from.
       toVersion: 11,

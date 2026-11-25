@@ -257,6 +257,11 @@ async function formatInvoiceForPush(invoice: any, clientIdMappings: Record<strin
     total: invoice.total,
     notes: invoice.notes,
     salesman_id: invoice.salesman_id,
+    // Always a user for a new sale; left out, a legacy employee id would be typed as one.
+    salesman_type: invoice.salesman_id ? 'user' : undefined,
+    invoice_type_id: invoice.invoice_type_id || null,
+    // Read only by the credit check: a typed walk-in name cannot buy on credit.
+    client_name: typedClientName(invoice.meta_json),
     tags: invoice.tags_json ? JSON.parse(invoice.tags_json) : [],
     meta: invoice.meta_json ? JSON.parse(invoice.meta_json) : {},
     items: invoiceItems,
@@ -287,6 +292,16 @@ function formatInvoiceItemForPush(item: any): any {
     applied_rules: parseAppliedRules(item.applied_rules_json),
     price_list_id: item.price_list_id || null,
   };
+}
+
+function typedClientName(metaJson: string | null | undefined): string | null {
+  if (!metaJson) return null;
+  try {
+    const name = JSON.parse(metaJson)?.client_name;
+    return typeof name === 'string' && name.trim() ? name.trim() : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The server reads `applied_rules` as an array; the device stores it as JSON text. */

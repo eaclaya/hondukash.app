@@ -25,6 +25,11 @@ import { exceedsDiscountThreshold } from '@/shared/pricing/line_discounts';
 import { accountForMethod, accountsForMethod, buildEmbeddedPayment, changeDue, tenderProblem } from '@/shared/utils/payments';
 import { addDays, businessDate, daysBetween } from '@/shared/checkout/businessDate';
 import { creditRefusal, creditSettings, selectableTerms, type CreditClient } from '@/shared/checkout/credit';
+import { allowedSalesman, initialSalesman } from '@/shared/checkout/salesman';
+import { defaultInvoiceType, findInvoiceType, postsAccountAtCreation, takesStockAtCreation, typeDefaults } from '@/shared/checkout/invoiceTypes';
+import { availableStock, exceedsStock } from '@/shared/checkout/stock';
+import { typedBelowCost, typedUnitPrice } from '@/shared/checkout/typedPrice';
+import { ITEM_PRICE_LIST_NONE } from '@/shared/pricing/pricing_calculator';
 import { usePricingEngine } from '@/hooks/usePricingEngine';
 import type PriceList from '@/db/models/PriceList';
 import { useTranslation } from '@/i18n';
@@ -145,6 +150,15 @@ function SelectClientStep() {
     return () => sub.unsubscribe();
   }, []);
 
+  // A new sale starts on the client the company preselects (usually "Consumidor Final"), as on
+  // the web; the seller can still pick another (contract B §2).
+  useEffect(() => {
+    if (draft.clientId || draft.editingInvoiceId) return;
+    const preselected = clients.find((c) => c.isPreselected) ?? null;
+    if (preselected) draft.setClient(preselected.id, preselected.name, preselected.priceListId, preselected.salesmanId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clients]);
+
   const filtered = useMemo(() => {
     if (!search.trim()) return clients;
     const q = search.toLowerCase();
@@ -241,6 +255,7 @@ function AddProductsStep() {
   const [quantity, setQuantity] = useState('1');
   const [scannerVisible, setScannerVisible] = useState(false);
   const storeId = store?.id ?? '';
+  const takesStock = useSaleTakesStock();
 
   useEffect(() => {
     const prodSub = database.get<Product>('products').query(Q.where('is_active', true)).observe().subscribe(setProducts);
@@ -279,6 +294,14 @@ function AddProductsStep() {
     const qty = parseInt(quantity, 10);
     if (isNaN(qty) || qty <= 0) {
       Alert.alert(t('common.validation'), t('createInvoice.validQuantity'));
+      return;
+    }
+
+    // Available is on hand less reserved, counted across the cart (the line merges).
+    const already = draft.items.find((item) => item.productId === selectedProduct.id)?.quantity ?? 0;
+    const available = availableStock(selectedPS);
+    if (exceedsStock({ wanted: already + qty, available, isService: selectedProduct.isService, takesStock })) {
+      Alert.alert(t('common.validation'), t('createInvoice.notEnoughStock', { available: String(available), product: selectedProduct.name }));
       return;
     }
 
@@ -340,8 +363,8 @@ function AddProductsStep() {
                 <View style={s.productCardMeta}>
                   {item.sku && <Text style={s.productCardSku} numberOfLines={1}>{item.sku}</Text>}
                   {ps && !item.isService && (
-                    <Text style={[s.productCardStock, ps.quantity <= 0 && s.outOfStockText]} numberOfLines={1}>
-                      {t('createInvoice.stockLabel', { count: ps.quantity })}
+                    <Text style={[s.productCardStock, availableStock(ps) <= 0 && s.outOfStockText]} numberOfLines={1}>
+                      {t('createInvoice.stockLabel', { count: availableStock(ps) })}
                     </Text>
                   )}
                 </View>
@@ -381,7 +404,7 @@ function AddProductsStep() {
               {t('createInvoice.price', { amount: formatCurrency(selectedProduct ? getDisplayPrice(selectedProduct) : 0) })}
             </Text>
             {selectedPS && !selectedProduct?.isService && (
-              <Text style={s.modalSubtitle}>{t('createInvoice.available', { count: selectedPS.quantity })}</Text>
+              <Text style={s.modalSubtitle}>{t('createInvoice.available', { count: availableStock(selectedPS) })}</Text>
             )}
           </View>
         </View>
@@ -433,6 +456,49 @@ function AddProductsStep() {
 }
 
 // ---------- Step 2: Review ----------
+
+/**
+ * Whether this sale takes stock when created: quotes never do, and an invoice does unless its
+ * type defers stock to a later step. The push checks stock only then (contract A §6).
+ */
+function useSaleTakesStock(): boolean {
+  const documentType = useInvoiceDraftStore((st) => st.documentType);
+  const invoiceTypeId = useInvoiceDraftStore((st) => st.invoiceTypeId);
+  const types = useConfigStore((st) => st.config?.invoices?.types);
+  if (documentType !== 'invoice') return false;
+  return takesStockAtCreation(findInvoiceType(types, invoiceTypeId) ?? defaultInvoiceType(types));
+}
+
+/** Units of each cart product this store can still sell, and which products are services. */
+function useCartStock(productIds: string[]): Map<string, { available: number; isService: boolean }> {
+  const storeId = useAuthStore((st) => st.store?.id ?? '');
+  const [rows, setRows] = useState<ProductStore[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const key = [...new Set(productIds)].sort().join(',');
+  useEffect(() => {
+    const ids = key ? key.split(',') : [];
+    if (ids.length === 0) {
+      setRows([]);
+      setProducts([]);
+      return;
+    }
+    const a = database.get<ProductStore>('product_stores')
+      .query(Q.where('store_id', storeId), Q.where('product_id', Q.oneOf(ids))).observe().subscribe(setRows);
+    const b = database.get<Product>('products').query(Q.where('id', Q.oneOf(ids))).observe().subscribe(setProducts);
+    return () => {
+      a.unsubscribe();
+      b.unsubscribe();
+    };
+  }, [key, storeId]);
+  return useMemo(() => {
+    const map = new Map<string, { available: number; isService: boolean }>();
+    for (const p of products) {
+      const row = rows.find((r) => r.productId === p.id);
+      map.set(p.id, { available: availableStock(row), isService: p.isService });
+    }
+    return map;
+  }, [rows, products]);
+}
 
 /** The client on the draft, and the record its credit is read from (its parent, for a contact). */
 function useDraftClient(clientId: string | null): { client: Client | null; billing: Client | null } {
@@ -512,7 +578,19 @@ function ReviewStep() {
   const s = useMemo(() => createStyles(colors), [colors]);
   const invoiceCfg = useConfigStore((st) => st.config?.invoices);
   const pricingCfg = useConfigStore((st) => st.config?.pricing);
-  const { canApplyDeepDiscount, canApplyDiscount, canSetPaymentType, canSetCreditDays } = useFeatureAccess();
+  const {
+    canApplyDeepDiscount, canApplyDiscount, canSetPaymentType, canSetCreditDays, canChangeSalesman,
+    canEditInvoicePrice, canEditQuotePrice, canSellBelowCost,
+  } = useFeatureAccess();
+  const salesmanCfg = useConfigStore((st) => st.config?.salesman);
+  const saleTypes = invoiceCfg?.types ?? [];
+  const saleType = findInvoiceType(saleTypes, draft.invoiceTypeId) ?? defaultInvoiceType(saleTypes);
+  const canEditPrice = draft.documentType === 'quote' ? canEditQuotePrice : canEditInvoicePrice;
+  const [salesmanPickerVisible, setSalesmanPickerVisible] = useState(false);
+  const takesStock = useSaleTakesStock();
+  const cartStock = useCartStock(draft.items.map((item) => item.productId));
+  const [editingPriceIndex, setEditingPriceIndex] = useState<number | null>(null);
+  const [typedPriceValue, setTypedPriceValue] = useState('');
   const discountApprovalThreshold = invoiceCfg?.discount_approval_threshold ?? null;
   const tenantTimezone = useConfigStore((st) => st.config?.accounting?.timezone ?? null);
   const credit = useMemo(() => creditSettings(invoiceCfg?.credit), [invoiceCfg?.credit]);
@@ -522,7 +600,8 @@ function ReviewStep() {
   const { client: saleClient, billing: billingClient } = useDraftClient(draft.clientId);
   const creditBlock = creditRefusal({
     canSetPaymentType,
-    typedName: false,
+    typedName: !!draft.typedClientName,
+    accountDeferred: !postsAccountAtCreation(saleType),
     credit,
     client: saleClient ? toCreditClient(saleClient) : null,
     billing: billingClient ? toCreditClient(billingClient) : null,
@@ -534,6 +613,54 @@ function ReviewStep() {
     if (draft.paymentType === 'credit' && creditBlock) draft.setPaymentType('cash');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [creditBlock, draft.paymentType]);
+
+  // Picking a sale type fills its defaults (price list, payment type, term), as the web form does;
+  // the push files the sale under the type but does not apply them.
+  const applySaleType = (id: string) => {
+    draft.setInvoiceType(id);
+    const defaults = typeDefaults(findInvoiceType(saleTypes, id), canSetPaymentType);
+    if (defaults.priceListId) draft.setInvoicePriceList(defaults.priceListId);
+    if (defaults.paymentType === 'cash') draft.setPaymentType('cash');
+    if (defaults.paymentType === 'credit' && !creditBlock) {
+      draft.setPaymentType('credit');
+      if (defaults.dueInDays) draft.setDueDate(addDays(today, defaults.dueInDays));
+    }
+  };
+
+  // A new sale starts on the default type, with its defaults.
+  useEffect(() => {
+    if (!draft.editingInvoiceId && !draft.invoiceTypeId && saleTypes.length > 0) {
+      const initial = defaultInvoiceType(saleTypes);
+      if (initial) applySaleType(initial.id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saleTypes.length]);
+
+  // The salesman follows the client unless the user may not choose one (contract B §5.4).
+  useEffect(() => {
+    if (draft.editingInvoiceId) return;
+    draft.setSalesmanId(initialSalesman(salesmanCfg, canChangeSalesman, draft.clientSalesmanId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.clientId, salesmanCfg?.enabled, canChangeSalesman]);
+  const salesmanName = salesmanCfg?.salesmen.find((m) => m.id === draft.salesmanId)?.name
+    ?? (salesmanCfg?.default_for_current_user?.id === draft.salesmanId ? salesmanCfg?.default_for_current_user?.name : null);
+
+  // A typed price is with tax under tax-inclusive pricing, stored net rounded up; below the line's
+  // net cost it needs invoices:sell_below_cost. The push checks none of this.
+  const applyTypedPrice = (index: number) => {
+    const value = parseFloat(typedPriceValue);
+    if (isNaN(value) || value <= 0) return;
+    const item = draft.items[index];
+    const rate = item.taxRateType === 'percentage' ? item.taxRateValue : 0;
+    const net = typedUnitPrice(value, rate, draft.taxInclusive);
+    if (!canSellBelowCost && typedBelowCost(net, item.costPrice || null)) {
+      Alert.alert(t('common.validation'), t('createInvoice.typedPriceBelowCost'));
+      return;
+    }
+    draft.setItemTypedPrice(index, net);
+    setEditingPriceIndex(null);
+    setTypedPriceValue('');
+  };
 
   const chooseCredit = () => {
     if (creditBlock) return;
@@ -575,6 +702,7 @@ function ReviewStep() {
 
   const getItemPriceListName = (item: typeof draft.items[0]): string | null => {
     if (!item.priceListId) return null;
+    if (item.priceListId === ITEM_PRICE_LIST_NONE) return t('createInvoice.noPriceListLine');
     const pl = allPriceLists.find((p) => p.id === item.priceListId);
     return pl?.name ?? null;
   };
@@ -609,6 +737,11 @@ function ReviewStep() {
   const handleChangeQty = (index: number, delta: number) => {
     const item = draft.items[index];
     const newQty = Math.max(1, item.quantity + delta);
+    const stock = cartStock.get(item.productId);
+    if (delta > 0 && stock && exceedsStock({ wanted: newQty, available: stock.available, isService: stock.isService, takesStock })) {
+      Alert.alert(t('common.validation'), t('createInvoice.notEnoughStock', { available: String(stock.available), product: item.productName }));
+      return;
+    }
     recalcLine(index, newQty, item.manualDiscountType, item.manualDiscountValue);
   };
 
@@ -650,6 +783,34 @@ function ReviewStep() {
           <Text style={s.reviewClientLabel}>{t('invoices.client')}</Text>
           <Text style={s.reviewClientName} numberOfLines={1}>{draft.clientName}</Text>
         </View>
+        {saleClient?.isWalkIn && (
+          <View style={[s.reviewBannerRow, s.reviewBannerDivider]}>
+            <TextInput
+              style={[s.input, s.flexShrink, { flex: 1 }]}
+              placeholder={t('createInvoice.typedNamePlaceholder')}
+              placeholderTextColor={colors.placeholder}
+              value={draft.typedClientName ?? ''}
+              onChangeText={(text) => draft.setTypedClientName(text)}
+              accessibilityLabel={t('createInvoice.typedNamePlaceholder')}
+            />
+          </View>
+        )}
+        {salesmanCfg?.enabled && (
+          <TouchableOpacity
+            style={[s.reviewBannerRow, s.reviewBannerDivider]}
+            onPress={() => canChangeSalesman && setSalesmanPickerVisible(true)}
+            disabled={!canChangeSalesman}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={t('clients.salesman')}
+          >
+            <Text style={s.reviewClientLabel}>{t('clients.salesman')}</Text>
+            <Text style={[s.reviewClientName, s.reviewPriceListValue, !salesmanName && s.selectFieldPlaceholder]} numberOfLines={1}>
+              {salesmanName ?? t('clients.noSalesman')}
+            </Text>
+            {canChangeSalesman && <Text style={s.selectFieldArrow}>{'\u25BE'}</Text>}
+          </TouchableOpacity>
+        )}
         {invoiceLayerEnabled && (
           <TouchableOpacity
             style={[s.reviewBannerRow, s.reviewBannerDivider]}
@@ -667,6 +828,30 @@ function ReviewStep() {
         )}
       </View>
 
+      {/* Sale type, when the user may sell under more than one */}
+      {draft.documentType === 'invoice' && saleTypes.length > 1 && (
+        <View style={s.reviewSection}>
+          <Text style={s.reviewLabel}>{t('createInvoice.saleType')}</Text>
+          <View style={s.dueDaysRow}>
+            {saleTypes.map((type) => {
+              const selected = saleType?.id === type.id;
+              return (
+                <TouchableOpacity
+                  key={type.id}
+                  style={[s.dueDayChip, selected && s.dueDayChipSelected]}
+                  onPress={() => applySaleType(type.id)}
+                  activeOpacity={0.7}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                >
+                  <Text style={[s.dueDayChipText, selected && s.dueDayChipTextSelected]}>{type.name}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+      )}
+
       {/* Order Items */}
       <View style={s.reviewSection}>
         <Text style={s.reviewLabel}>{t('invoices.items', { count: draft.items.length })}</Text>
@@ -681,10 +866,48 @@ function ReviewStep() {
                   {item.productName}
                 </Text>
                 {item.sku && <Text style={s.reviewItemSku}>SKU: {item.sku}</Text>}
-                <Text style={s.reviewItemUnitPrice}>
-                  {formatCurrency(item.unitPrice)}
-                  {item.taxRate > 0 ? ` + ${item.taxRate}%` : ''}
-                </Text>
+                {editingPriceIndex === index ? (
+                  <View style={s.customDiscountRow}>
+                    <TextInput
+                      style={s.customDiscountInput}
+                      value={typedPriceValue}
+                      onChangeText={setTypedPriceValue}
+                      keyboardType="numeric"
+                      placeholder={draft.taxInclusive ? t('createInvoice.priceWithTax') : t('createInvoice.price', { amount: '' })}
+                      placeholderTextColor={colors.placeholder}
+                      autoFocus
+                      returnKeyType="done"
+                      onSubmitEditing={() => applyTypedPrice(index)}
+                    />
+                    <TouchableOpacity style={s.customDiscountApplyBtn} onPress={() => applyTypedPrice(index)} accessibilityRole="button">
+                      <Text style={s.customDiscountApplyText}>OK</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={s.customDiscountCancelBtn} onPress={() => setEditingPriceIndex(null)} accessibilityRole="button">
+                      <Text style={s.customDiscountCancelText}>×</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <TouchableOpacity
+                    disabled={!canEditPrice}
+                    onPress={() => {
+                      setEditingPriceIndex(index);
+                      setTypedPriceValue('');
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('createInvoice.editPrice')}
+                  >
+                    <Text style={s.reviewItemUnitPrice}>
+                      {formatCurrency(item.unitPrice)}
+                      {item.taxRate > 0 ? ` + ${item.taxRate}%` : ''}
+                      {canEditPrice ? ' \u270E' : ''}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+                {item.typedUnitPrice !== null && item.typedUnitPrice !== undefined && (
+                  <TouchableOpacity onPress={() => draft.setItemTypedPrice(index, null)} accessibilityRole="button">
+                    <Text style={s.discountApplied}>{t('createInvoice.priceTyped')} ×</Text>
+                  </TouchableOpacity>
+                )}
               </View>
               <TouchableOpacity
                 onPress={() => handleRemoveItem(index)}
@@ -970,6 +1193,39 @@ function ReviewStep() {
         </View>
       </Modal>
 
+      {/* Salesman Picker Modal */}
+      <Modal visible={salesmanPickerVisible} transparent animationType="fade" onRequestClose={() => setSalesmanPickerVisible(false)}>
+        <View style={s.modalOverlay}>
+          <View style={s.pickerModalContent}>
+            <Text style={s.modalTitle}>{t('clients.selectSalesman')}</Text>
+            <FlatList
+              data={salesmanCfg?.salesmen ?? []}
+              keyExtractor={(m) => m.id}
+              style={s.pickerList}
+              renderItem={({ item: m }) => {
+                const selected = draft.salesmanId === m.id;
+                return (
+                  <TouchableOpacity
+                    style={[s.pickerItem, selected && s.pickerItemSelected]}
+                    onPress={() => {
+                      draft.setSalesmanId(m.id);
+                      setSalesmanPickerVisible(false);
+                    }}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[s.pickerItemText, selected && s.pickerItemTextSelected]}>{m.name}</Text>
+                    {selected && <Text style={s.pickerCheck}>{'\u2713'}</Text>}
+                  </TouchableOpacity>
+                );
+              }}
+            />
+            <TouchableOpacity style={s.pickerCancelBtn} onPress={() => setSalesmanPickerVisible(false)}>
+              <Text style={s.modalCancelText}>{t('common.cancel')}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
       {/* Line Item Price List Picker Modal */}
       <Modal visible={itemPlPickerIndex !== null} transparent animationType="fade" onRequestClose={() => setItemPlPickerIndex(null)}>
         <View style={s.modalOverlay}>
@@ -997,6 +1253,18 @@ function ReviewStep() {
                 );
               }}
             />
+            {/* "Detalle": this line ignores every price list (store price, else base) */}
+            {itemPlPickerIndex !== null && (
+              <TouchableOpacity
+                style={[s.pickerItem, { borderTopWidth: 1, borderTopColor: colors.border }]}
+                onPress={() => itemPlPickerIndex !== null && handleSelectItemPriceList(itemPlPickerIndex, ITEM_PRICE_LIST_NONE)}
+                activeOpacity={0.7}
+              >
+                <Text style={[s.pickerItemText, draft.items[itemPlPickerIndex]?.priceListId === ITEM_PRICE_LIST_NONE && s.pickerItemTextSelected]}>
+                  {t('createInvoice.noPriceListLine')}
+                </Text>
+              </TouchableOpacity>
+            )}
             {/* Inherit from invoice level (clear item override) */}
             {itemPlPickerIndex !== null && draft.items[itemPlPickerIndex]?.priceListId && (
               <TouchableOpacity
@@ -1281,7 +1549,7 @@ export default function CreateInvoiceScreen() {
   const { isConnected } = useNetworkStatus();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { canInvoice, canQuote, canApplyDeepDiscount, canAddPayment } = useFeatureAccess();
+  const { canInvoice, canQuote, canApplyDeepDiscount, canAddPayment, canChangeSalesman } = useFeatureAccess();
   const [isSaving, setIsSaving] = useState(false);
   const insets = useSafeAreaInsets();
   // Set after a new document is saved; shows the success screen with next actions
@@ -1314,6 +1582,23 @@ export default function CreateInvoiceScreen() {
       }
     }
   }, []);
+
+  // The salesman the sale is sent with: the server checks none of these rules (contract B §5).
+  const saleSalesman = (): string | null =>
+    allowedSalesman(useConfigStore.getState().config?.salesman, canChangeSalesman, draft.salesmanId, draft.clientSalesmanId);
+
+  // A name typed for the walk-in client rides in the sale's meta and goes out as client_name.
+  const withTypedName = (metaJson: string | null): string | null => {
+    let meta: Record<string, unknown> = {};
+    try {
+      meta = metaJson ? JSON.parse(metaJson) : {};
+    } catch {
+      meta = {};
+    }
+    if (draft.typedClientName) meta.client_name = draft.typedClientName.trim();
+    else delete meta.client_name;
+    return Object.keys(meta).length > 0 ? JSON.stringify(meta) : null;
+  };
 
   const embeddedPaymentJson = (): string | null => {
     if (!canAddPayment || draft.documentType !== 'invoice' || draft.paymentType !== 'cash') return null;
@@ -1359,7 +1644,9 @@ export default function CreateInvoiceScreen() {
             inv.total = draft.total;
             inv.balance = draft.total;
             inv.notes = draft.notes;
-            inv.salesmanId = draft.salesmanId;
+            inv.salesmanId = saleSalesman();
+            inv.invoiceTypeId = draft.invoiceTypeId;
+            inv.metaJson = withTypedName(inv.metaJson);
             inv.isLocal = true;
             inv.syncErrorJson = null;
             inv.paymentJson = editPaymentData;
@@ -1392,6 +1679,7 @@ export default function CreateInvoiceScreen() {
               ii.manualDiscountValue = item.manualDiscountValue;
               ii.appliedRulesJson = item.appliedRulesJson;
               ii.priceListId = item.priceListId;
+              ii.priceOverridden = item.typedUnitPrice !== null && item.typedUnitPrice !== undefined;
             });
           }
 
@@ -1434,6 +1722,7 @@ export default function CreateInvoiceScreen() {
               qi.manualDiscountType = item.manualDiscountType;
               qi.manualDiscountValue = item.manualDiscountValue;
               qi.priceListId = item.priceListId;
+              qi.priceOverridden = item.typedUnitPrice !== null && item.typedUnitPrice !== undefined;
             });
           }
 
@@ -1461,7 +1750,9 @@ export default function CreateInvoiceScreen() {
             inv.total = draft.total;
             inv.balance = draft.total;
             inv.notes = draft.notes;
-            inv.salesmanId = draft.salesmanId;
+            inv.salesmanId = saleSalesman();
+            inv.invoiceTypeId = draft.invoiceTypeId;
+            inv.metaJson = withTypedName(inv.metaJson);
             inv.isLocal = true;
             inv.paymentJson = paymentData;
             inv.priceListId = draft.invoicePriceListId;
@@ -1488,6 +1779,7 @@ export default function CreateInvoiceScreen() {
               ii.manualDiscountValue = item.manualDiscountValue;
               ii.appliedRulesJson = item.appliedRulesJson;
               ii.priceListId = item.priceListId;
+              ii.priceOverridden = item.typedUnitPrice !== null && item.typedUnitPrice !== undefined;
             });
           }
 

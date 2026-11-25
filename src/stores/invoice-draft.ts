@@ -1,5 +1,7 @@
 import { create } from 'zustand'
 import { calculateSummary } from '@/shared/utils/calculations'
+import { cents } from '@/shared/pricing/money'
+import { priceTypedLine } from '@/shared/checkout/typedPrice'
 
 /**
  * Prices a cart the way the server's `POST /invoices/preview` does. Set by the invoice screen
@@ -77,6 +79,8 @@ export interface DraftItem {
   hasListPrice: boolean              // Whether any price list modified the price
   appliedRulesJson: string | null    // Serialized applied pricing rules
   belowCost?: boolean
+  /** Net unit price the seller typed (invoices:edit_price); rules and lists no longer replace it. */
+  typedUnitPrice?: number | null
 }
 
 export type DocumentType = 'invoice' | 'quote'
@@ -110,6 +114,11 @@ interface InvoiceDraftState {
   notes: string | null
   salesmanId: string | null
 
+  /** The sale type (`config.invoices.types`); null files it under the system invoice type. */
+  invoiceTypeId: string | null
+  /** A name typed for the walk-in client; sent as `client_name`, cash only. */
+  typedClientName: string | null
+
   // Payment info (cash invoices only)
   paymentMethod: string | null
   paymentAccountId: string | null
@@ -126,7 +135,12 @@ interface InvoiceDraftState {
   pricer: CartPricer | null
 
   // Actions
-  setPricer: (pricer: CartPricer | null) => void
+  setPricer: (pricer: CartPricer | null, options?: { taxInclusive: boolean }) => void
+  taxInclusive: boolean
+  setInvoiceType: (id: string | null) => void
+  setTypedClientName: (name: string | null) => void
+  /** Set (net) or clear the price typed on a line. */
+  setItemTypedPrice: (index: number, unitPrice: number | null) => void
   /** Re-price every line and the totals with the current pricer. */
   reprice: () => void
   /**
@@ -224,13 +238,61 @@ function pricedState(state: InvoiceDraftState, items: DraftItem[]): Partial<Invo
       appliedRulesJson: rules.length > 0 ? JSON.stringify(rules) : null,
     }
   })
+  if (!priced.some((item) => item.typedUnitPrice !== null && item.typedUnitPrice !== undefined)) {
+    return {
+      items: priced,
+      grossSubtotal: result.totals.gross_subtotal,
+      subtotal: result.totals.subtotal,
+      taxAmount: result.totals.tax_amount,
+      discountAmount: result.totals.discount,
+      total: result.totals.total,
+    }
+  }
+
+  // Typed lines keep the seller's price: no rules, no list, only the manual discount and tax.
+  const withTyped = priced.map((item) => {
+    if (item.typedUnitPrice === null || item.typedUnitPrice === undefined) return item
+    const line = priceTypedLine({
+      quantity: item.quantity,
+      unitPrice: item.typedUnitPrice,
+      manualDiscountType: item.manualDiscountType,
+      manualDiscountValue: item.manualDiscountValue,
+      taxRateType: item.taxRateType === 'fixed' ? 'fixed_amount' : 'percentage',
+      taxRateValue: item.taxRateValue,
+      taxInclusive: state.taxInclusive,
+    })
+    const manual = item.manualDiscountType && line.discountAmount > 0
+      ? [{
+          rule_id: null,
+          rule_type: item.manualDiscountType === 'percentage' ? 'manual_percentage' : 'manual_fixed',
+          rule_name: String(item.manualDiscountValue),
+          value: item.manualDiscountValue,
+          discount_amount: line.discountAmount,
+        }]
+      : []
+    return {
+      ...item,
+      unitPrice: line.unitPrice,
+      baseUnitPrice: line.unitPrice,
+      discountAmount: line.discountAmount,
+      taxAmount: line.taxAmount,
+      total: line.total,
+      hasListPrice: false,
+      belowCost: item.costPrice > 0 && (item.quantity * line.unitPrice - line.discountAmount) / Math.max(item.quantity, 1) < item.costPrice - 0.001,
+      appliedRulesJson: manual.length > 0 ? JSON.stringify(manual) : null,
+    }
+  })
+  // Document totals as the engine sums them: settled line figures, then cents.
+  const sum = (f: (i: DraftItem) => number) => withTyped.reduce((acc, i) => acc + f(i), 0)
+  const subtotal = cents(sum((i) => cents(Math.max(i.quantity * i.unitPrice - i.discountAmount, 0))))
+  const taxAmount = cents(sum((i) => i.taxAmount))
   return {
-    items: priced,
-    grossSubtotal: result.totals.gross_subtotal,
-    subtotal: result.totals.subtotal,
-    taxAmount: result.totals.tax_amount,
-    discountAmount: result.totals.discount,
-    total: result.totals.total,
+    items: withTyped,
+    grossSubtotal: cents(sum((i) => cents(i.quantity * i.unitPrice))),
+    subtotal,
+    taxAmount,
+    discountAmount: cents(sum((i) => i.discountAmount)),
+    total: cents(subtotal + taxAmount),
   }
 }
 
@@ -260,9 +322,23 @@ export const useInvoiceDraftStore = create<InvoiceDraftState>((set, get) => ({
   total: 0,
   pricer: null,
 
-  setPricer: (pricer) => {
-    set({ pricer })
+  taxInclusive: true,
+  invoiceTypeId: null,
+  typedClientName: null,
+
+  setPricer: (pricer, options) => {
+    set(options ? { pricer, taxInclusive: options.taxInclusive } : { pricer })
     if (pricer) get().reprice()
+  },
+
+  setInvoiceType: (invoiceTypeId) => set({ invoiceTypeId }),
+  setTypedClientName: (typedClientName) => set({ typedClientName: typedClientName?.trim() ? typedClientName : null }),
+
+  setItemTypedPrice: (index, unitPrice) => {
+    const state = get()
+    const items = [...state.items]
+    items[index] = { ...items[index], typedUnitPrice: unitPrice }
+    set(pricedState(state, items))
   },
 
   reprice: () => set((s) => pricedState(s, s.items)),
@@ -324,6 +400,7 @@ export const useInvoiceDraftStore = create<InvoiceDraftState>((set, get) => ({
       clientPriceListId: priceListId ?? null,
       clientSalesmanId: salesmanId ?? null,
       salesmanId: salesmanId ?? null,
+      typedClientName: null,
     })
     get().reprice()
   },
@@ -374,6 +451,8 @@ export const useInvoiceDraftStore = create<InvoiceDraftState>((set, get) => ({
   recalculateTotals: () => get().reprice(),
 
   reset: () => set({
+    invoiceTypeId: null,
+    typedClientName: null,
     step: 0,
     editingInvoiceId: null,
     documentType: 'invoice',

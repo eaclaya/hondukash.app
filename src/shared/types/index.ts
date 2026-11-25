@@ -134,7 +134,10 @@ export interface AppConfigClients {
 
 export interface AppConfigSalesman {
   enabled: boolean
-  salesmen: Array<{ id: string; name: string }>
+  type?: 'user'
+  salesmen: Array<{ id: string; name: string; type?: 'user' }>
+  /** The user, when their role sells; null otherwise or when the feature is off. */
+  default_for_current_user?: { id: string; name: string; type?: 'user' } | null
   current_user_is_salesman: boolean
   can_change_salesman: boolean
   restrict_clients_by_salesman: boolean

@@ -32,6 +32,7 @@ export default class Invoice extends Model {
   @field('price_list_id') priceListId!: string | null
   /** `{ identifier, start_sequence, end_sequence, limit_date }` of the CAI range, or null. */
   @field('sequence_json') sequenceJson!: string | null
+  @field('invoice_type_id') invoiceTypeId!: string | null
   @field('server_created_at') serverCreatedAt!: number | null
 
   @relation('clients', 'client_id') client!: any

@@ -27,6 +27,8 @@ export default class InvoiceItem extends Model {
   @field('manual_discount_value') manualDiscountValue!: number
   @field('applied_rules_json') appliedRulesJson!: string | null
   @field('price_list_id') priceListId!: string | null
+  /** The seller typed this price (invoices:edit_price); rules and lists do not replace it. */
+  @field('price_overridden') priceOverridden!: boolean | null
 
   @immutableRelation('invoices', 'invoice_id') invoice!: any
   @relation('products', 'product_id') product!: any

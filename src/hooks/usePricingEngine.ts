@@ -59,9 +59,10 @@ export function usePricingEngine(): void {
     return (cart) => calculator.preview(cart)
   }, [config, storeId, canApplyDeepDiscount, canSellBelowCost, products, productStores, priceLists, priceListProducts, taxRates, categories, clients])
 
+  const taxInclusive = config?.accounting?.tax_inclusive_pricing ?? true
   useEffect(() => {
-    setPricer(pricer)
-  }, [pricer, setPricer])
+    setPricer(pricer, { taxInclusive })
+  }, [pricer, setPricer, taxInclusive])
 
   useEffect(() => () => setPricer(null), [setPricer])
 }

@@ -21,6 +21,8 @@ export default class QuoteItem extends Model {
   @field('manual_discount_type') manualDiscountType!: string | null
   @field('manual_discount_value') manualDiscountValue!: number | null
   @field('price_list_id') priceListId!: string | null
+  /** The seller typed this price (invoices:edit_price); rules and lists do not replace it. */
+  @field('price_overridden') priceOverridden!: boolean | null
 
   @immutableRelation('quotes', 'quote_id') quote!: any
 }

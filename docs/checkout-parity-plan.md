@@ -109,14 +109,25 @@ Open from 3.6: push `warnings` and the `payment` / `register` blocks are only lo
 
 ## Phase 4 — Checkout features
 
-- [ ] 4.1 Invoice types: picker from `config.invoices.types`, send `invoice_type_id`, apply the type's
+- [x] 4.1 Invoice types: picker from `config.invoices.types`, send `invoice_type_id`, apply the type's
       defaults (price list, payment type, credit days), gate stock/credit/payment on the type flags.
-- [ ] 4.2 Salesman: off when disabled; forced to self without `invoices:change_salesman`; preselect from
+- [x] 4.2 Salesman: off when disabled; forced to self without `invoices:change_salesman`; preselect from
       client only if in `salesmen[]`, else `default_for_current_user`; send `salesman_type: 'user'`.
       Hide salesman/price-list on client quick-create (server drops them).
-- [ ] 4.3 Stock check: Σ qty per product ≤ `quantity − reserved_quantity`, types with `stock_at_creation`.
-- [ ] 4.4 Walk-in / preselected default client; typed name (cash only, `client_name`).
-- [ ] 4.5 Typed price with `invoices:edit_price` (`netFromGross`, skip rules); line "Detalle" option.
+- [x] 4.3 Stock check: Σ qty per product ≤ `quantity − reserved_quantity`, types with `stock_at_creation`.
+- [x] 4.4 Walk-in / preselected default client; typed name (cash only, `client_name`).
+- [x] 4.5 Typed price with `invoices:edit_price` (`netFromGross`, skip rules); line "Detalle" option.
+
+Phase 4 notes: rules in `src/shared/checkout/` (`invoiceTypes`, `salesman`, `stock`, `typedPrice`,
+tested). Sale types show as chips only when the config lists more than one (web `main` sends none
+yet); picking one applies its price list, payment type and term and is pushed as `invoice_type_id`.
+The salesman follows the client unless the user lacks `invoices:change_salesman`; sent with
+`salesman_type: 'user'`. Stock is on hand less reserved, across the cart, only for types that take
+stock at creation (never quotes). The preselected client starts each new sale; a walk-in client takes
+a typed name (`client_name`, which also blocks credit). A typed price (with tax under tax-inclusive)
+is stored net rounded up, skips rules and lists, and is refused below cost without
+`invoices:sell_below_cost` (schema v12: `invoice_type_id`, `price_overridden`). Line "Detalle" sends
+`__none__`. Not done: hiding salesman/price-list on client quick-create (the server drops them).
 
 ## Phase 5 — Cash register and collecting later
 

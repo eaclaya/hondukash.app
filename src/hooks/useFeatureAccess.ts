@@ -27,6 +27,9 @@ export function useFeatureAccess() {
     canSetPaymentType: has('invoices:set_payment_type'),
     canSetCreditDays: has('invoices:set_credit_days'),
     canAddPayment: has('invoices:add_payment'),
+    canChangeSalesman: has('invoices:change_salesman'),
+    canEditInvoicePrice: has('invoices:edit_price'),
+    canEditQuotePrice: has('quotes:edit_price'),
 
     // Quote permissions
     canViewQuotes: has('quotes:view'),

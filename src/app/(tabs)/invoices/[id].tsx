@@ -217,7 +217,15 @@ export default function InvoiceDetailScreen() {
         sourcePriceListId: null,
         hasListPrice: item.baseUnitPrice !== item.unitPrice,
         appliedRulesJson: item.appliedRulesJson ?? null,
+        typedUnitPrice: item.priceOverridden ? item.unitPrice : null,
       })
+    }
+    draftStore.setInvoiceType(invoice.invoiceTypeId ?? null)
+    try {
+      const name = invoice.metaJson ? JSON.parse(invoice.metaJson)?.client_name : null
+      if (typeof name === 'string') draftStore.setTypedClientName(name)
+    } catch {
+      // No typed name
     }
 
     draftStore.setPaymentType(invoice.paymentType as 'cash' | 'credit')
