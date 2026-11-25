@@ -118,6 +118,8 @@ interface InvoiceDraftState {
   invoiceTypeId: string | null
   /** A name typed for the walk-in client; sent as `client_name`, cash only. */
   typedClientName: string | null
+  /** The register the cash goes into, when the user picked one among several. */
+  cashSessionId: string | null
 
   // Payment info (cash invoices only)
   paymentMethod: string | null
@@ -139,6 +141,7 @@ interface InvoiceDraftState {
   taxInclusive: boolean
   setInvoiceType: (id: string | null) => void
   setTypedClientName: (name: string | null) => void
+  setCashSessionId: (id: string | null) => void
   /** Set (net) or clear the price typed on a line. */
   setItemTypedPrice: (index: number, unitPrice: number | null) => void
   /** Re-price every line and the totals with the current pricer. */
@@ -325,6 +328,7 @@ export const useInvoiceDraftStore = create<InvoiceDraftState>((set, get) => ({
   taxInclusive: true,
   invoiceTypeId: null,
   typedClientName: null,
+  cashSessionId: null,
 
   setPricer: (pricer, options) => {
     set(options ? { pricer, taxInclusive: options.taxInclusive } : { pricer })
@@ -332,6 +336,7 @@ export const useInvoiceDraftStore = create<InvoiceDraftState>((set, get) => ({
   },
 
   setInvoiceType: (invoiceTypeId) => set({ invoiceTypeId }),
+  setCashSessionId: (cashSessionId) => set({ cashSessionId }),
   setTypedClientName: (typedClientName) => set({ typedClientName: typedClientName?.trim() ? typedClientName : null }),
 
   setItemTypedPrice: (index, unitPrice) => {
@@ -452,6 +457,7 @@ export const useInvoiceDraftStore = create<InvoiceDraftState>((set, get) => ({
 
   reset: () => set({
     invoiceTypeId: null,
+    cashSessionId: null,
     typedClientName: null,
     step: 0,
     editingInvoiceId: null,

@@ -1,7 +1,7 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb'
 
 export default appSchema({
-  version: 12,
+  version: 13,
   tables: [
     tableSchema({
       name: 'products',
@@ -91,6 +91,8 @@ export default appSchema({
         { name: 'price_list_id', type: 'string', isOptional: true },
         { name: 'sequence_json', type: 'string', isOptional: true },
         { name: 'invoice_type_id', type: 'string', isOptional: true },
+        { name: 'cash_session_id', type: 'string', isOptional: true },
+        { name: 'occurred_at', type: 'string', isOptional: true },
         { name: 'server_created_at', type: 'number', isOptional: true },
       ],
     }),

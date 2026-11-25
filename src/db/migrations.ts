@@ -3,6 +3,19 @@ import { schemaMigrations, addColumns } from '@nozbe/watermelondb/Schema/migrati
 export default schemaMigrations({
   migrations: [
     {
+      // The register a sale claims for its cash, and when it was made on the device.
+      toVersion: 13,
+      steps: [
+        addColumns({
+          table: 'invoices',
+          columns: [
+            { name: 'cash_session_id', type: 'string', isOptional: true },
+            { name: 'occurred_at', type: 'string', isOptional: true },
+          ],
+        }),
+      ],
+    },
+    {
       // The sale type a sale is filed under, and which lines carry a price the seller typed.
       toVersion: 12,
       steps: [

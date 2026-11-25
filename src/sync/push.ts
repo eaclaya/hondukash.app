@@ -260,6 +260,9 @@ async function formatInvoiceForPush(invoice: any, clientIdMappings: Record<strin
     // Always a user for a new sale; left out, a legacy employee id would be typed as one.
     salesman_type: invoice.salesman_id ? 'user' : undefined,
     invoice_type_id: invoice.invoice_type_id || null,
+    // Top level, not inside payment: the register the device claims for the cash (contract D §6.1).
+    cash_session_id: invoice.cash_session_id || undefined,
+    occurred_at: invoice.occurred_at || undefined,
     // Read only by the credit check: a typed walk-in name cannot buy on credit.
     client_name: typedClientName(invoice.meta_json),
     tags: invoice.tags_json ? JSON.parse(invoice.tags_json) : [],

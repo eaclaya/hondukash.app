@@ -131,12 +131,24 @@ is stored net rounded up, skips rules and lists, and is refused below cost witho
 
 ## Phase 5 — Cash register and collecting later
 
-- [ ] 5.1 `GET /api/v1/register`: block selling when on duty without own session; cash only into an open
+- [x] 5.1 `GET /api/v1/register`: block selling when on duty without own session; cash only into an open
       register; `require_open_register`; `features.cash_management`.
-- [ ] 5.2 Open / blind close screens (`cash_management:open_session` / `close_session`).
-- [ ] 5.3 Send `cash_session_id`, `occurred_at`; cash account = drawer's deposit account.
-- [ ] 5.4 Collect later: `GET /sync/pending-collections` list, "Registrar pago" on a synced invoice
+- [x] 5.2 Open / blind close screens (`cash_management:open_session` / `close_session`).
+- [x] 5.3 Send `cash_session_id`, `occurred_at`; cash account = drawer's deposit account.
+- [x] 5.4 Collect later: `GET /sync/pending-collections` list, "Registrar pago" on a synced invoice
       (`POST /sync/invoice-payments`), partial payments, split tenders.
+
+Phase 5 notes: `src/api/register.ts`, `src/stores/register.ts` and the rules in
+`src/shared/checkout/register.ts` (tested). Settings → Caja opens a register (idempotent on
+`client_uuid`) and closes the user's own with a blind count; Settings → Por cobrar lists the store's
+unpaid cash sales and collects one (online, `invoice-payments`, `client_uuid`). At checkout an on-duty
+user without an open register cannot save an invoice; cash is offered only with an open register in
+the store and goes into the user's own, the only one, or the one picked; cash posts to the register's
+deposit account; `require_open_register` blocks cash invoices with none open. Sales push
+`cash_session_id` and `occurred_at` (schema v13). The register status is read when the sale screen or
+settings open; offline, the last one read applies. Not done: partial payments and split tenders at the
+counter (a sale takes the whole total or nothing; the till collects the rest), and showing push
+`warnings` (cash filed under review).
 
 ## Needs the server first
 

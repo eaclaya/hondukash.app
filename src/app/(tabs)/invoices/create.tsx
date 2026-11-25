@@ -30,6 +30,8 @@ import { defaultInvoiceType, findInvoiceType, postsAccountAtCreation, takesStock
 import { availableStock, exceedsStock } from '@/shared/checkout/stock';
 import { typedBelowCost, typedUnitPrice } from '@/shared/checkout/typedPrice';
 import { ITEM_PRICE_LIST_NONE } from '@/shared/pricing/pricing_calculator';
+import { cashAccountFor, registerDecision } from '@/shared/checkout/register';
+import { useRegisterStore } from '@/stores/register';
 import { usePricingEngine } from '@/hooks/usePricingEngine';
 import type PriceList from '@/db/models/PriceList';
 import { useTranslation } from '@/i18n';
@@ -1298,24 +1300,39 @@ function ConfirmStep({ onSave, onCancel, isSaving }: { onSave: () => void; onCan
   const paymentsCfg = useConfigStore((st) => st.config?.payments);
   // Without invoices:add_payment the sale is pushed unpaid: an embedded payment gets it refused.
   const showPaymentSection = canAddPayment && draft.paymentType === 'cash' && draft.documentType === 'invoice' && paymentsCfg && paymentsCfg.methods.length > 0;
-  const methodAccounts = accountsForMethod(paymentsCfg, draft.paymentMethod);
+  const registerStatus = useRegisterStore((st) => st.status);
+  const register = registerDecision(registerStatus);
+  // Cash goes into an open register: with none, the cash method is not offered (contract D §4.6).
+  const paymentMethods = (paymentsCfg?.methods ?? []).filter((m) => m.value !== 'cash' || register.cashAllowed);
+  const cashRegister = register.cashRegisters.find((r) => r.id === (draft.cashSessionId ?? register.defaultSessionId)) ?? null;
+  const methodAccounts = draft.paymentMethod === 'cash' && cashRegister?.drawer?.deposit_account_id
+    ? (paymentsCfg?.accounts ?? []).filter((a) => a.id === cashRegister.drawer?.deposit_account_id)
+    : accountsForMethod(paymentsCfg, draft.paymentMethod);
   const [methodPickerVisible, setMethodPickerVisible] = useState(false);
   const [accountPickerVisible, setAccountPickerVisible] = useState(false);
 
   // Auto-select defaults when payment section becomes visible
   useEffect(() => {
     if (!showPaymentSection || !paymentsCfg) return;
-    if (!draft.paymentMethod && paymentsCfg.methods.length > 0) {
-      draft.setPaymentMethod(paymentsCfg.methods[0].value);
+    const current = paymentMethods.find((m) => m.value === draft.paymentMethod);
+    if (!current && paymentMethods.length > 0) {
+      draft.setPaymentMethod(paymentMethods[0].value);
     }
-  }, [showPaymentSection]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showPaymentSection, register.cashAllowed]);
 
   // Auto-select account based on payment method
   useEffect(() => {
     if (!showPaymentSection || !paymentsCfg || !draft.paymentMethod) return;
     // Re-pick on every method change: a card payment left on the cash account is refused.
-    draft.setPaymentAccountId(accountForMethod(paymentsCfg, draft.paymentMethod, draft.paymentAccountId));
-  }, [draft.paymentMethod, showPaymentSection]);
+    // Cash posts to the register's own deposit account.
+    draft.setPaymentAccountId(
+      draft.paymentMethod === 'cash'
+        ? cashAccountFor(cashRegister, accountForMethod(paymentsCfg, 'cash', draft.paymentAccountId))
+        : accountForMethod(paymentsCfg, draft.paymentMethod, draft.paymentAccountId)
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.paymentMethod, showPaymentSection, cashRegister?.id]);
 
   const selectedMethodLabel = paymentsCfg?.methods.find((m) => m.value === draft.paymentMethod)?.label;
   const selectedAccountLabel = paymentsCfg?.accounts.find((a) => a.id === draft.paymentAccountId)?.label;
@@ -1377,8 +1394,38 @@ function ConfirmStep({ onSave, onCancel, isSaving }: { onSave: () => void; onCan
       </View>
 
       {/* Payment Method & Account (cash invoices only) */}
+      {register.mustOpenOwnRegister && draft.documentType === 'invoice' && (
+        <Text style={[s.helperText, { color: colors.danger }]}>{t('register.blockedBody')}</Text>
+      )}
+      {!register.cashInvoiceAllowed && draft.documentType === 'invoice' && draft.paymentType === 'cash' && (
+        <Text style={[s.helperText, { color: colors.danger }]}>{t('register.cashInvoiceNeedsRegister')}</Text>
+      )}
+      {showPaymentSection && !register.cashAllowed && (
+        <Text style={s.helperText}>{t('register.cashNeedsRegister')}</Text>
+      )}
       {showPaymentSection && paymentsCfg && (
         <View style={s.paymentSection}>
+          {draft.paymentMethod === 'cash' && register.cashRegisters.length > 1 && (
+            <View style={s.reviewSection}>
+              <Text style={s.reviewLabel}>{t('register.pick')}</Text>
+              <View style={s.dueDaysRow}>
+                {register.cashRegisters.map((r) => {
+                  const selected = cashRegister?.id === r.id;
+                  return (
+                    <TouchableOpacity
+                      key={r.id}
+                      style={[s.dueDayChip, selected && s.dueDayChipSelected]}
+                      onPress={() => draft.setCashSessionId(r.id)}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected }}
+                    >
+                      <Text style={[s.dueDayChipText, selected && s.dueDayChipTextSelected]}>{r.drawer?.name ?? r.session_number}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          )}
           <View style={s.reviewSection}>
             <Text style={s.reviewLabel}>{t('createInvoice.paymentMethod')}</Text>
             <TouchableOpacity style={s.selectField} onPress={() => setMethodPickerVisible(true)} activeOpacity={0.7} accessibilityRole="button">
@@ -1474,7 +1521,7 @@ function ConfirmStep({ onSave, onCancel, isSaving }: { onSave: () => void; onCan
           <View style={s.pickerModalContent}>
             <Text style={s.modalTitle}>{t('createInvoice.paymentMethod')}</Text>
             <FlatList
-              data={paymentsCfg?.methods ?? []}
+              data={paymentMethods}
               keyExtractor={(item) => item.value}
               style={s.pickerList}
               renderItem={({ item }) => {
@@ -1543,6 +1590,10 @@ export default function CreateInvoiceScreen() {
   const router = useRouter();
   // Every line on the draft is priced by the offline pricing engine while this screen is open.
   usePricingEngine();
+  const refreshRegister = useRegisterStore((st) => st.refresh);
+  useEffect(() => {
+    refreshRegister();
+  }, [refreshRegister]);
   const draft = useInvoiceDraftStore();
   const authStore = useAuthStore();
   const { t } = useTranslation();
@@ -1615,6 +1666,25 @@ export default function CreateInvoiceScreen() {
 
   const handleSave = async () => {
     if (draft.items.length === 0) return;
+    // Register duty (contract D §4): the push accepts these sales anyway, so the rule holds here.
+    const register = registerDecision(useRegisterStore.getState().status);
+    if (draft.documentType === 'invoice' && register.mustOpenOwnRegister) {
+      Alert.alert(t('register.blockedTitle'), t('register.blockedBody'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('register.goToRegister'), onPress: () => router.push('/(tabs)/settings/register') },
+      ]);
+      return;
+    }
+    if (draft.documentType === 'invoice' && draft.paymentType === 'cash' && !register.cashInvoiceAllowed) {
+      Alert.alert(t('common.validation'), t('register.cashInvoiceNeedsRegister'));
+      return;
+    }
+    if (draft.documentType === 'invoice' && draft.paymentType === 'cash' && draft.paymentMethod === 'cash'
+      && canAddPayment && register.cashRegisters.length > 1 && !draft.cashSessionId) {
+      Alert.alert(t('common.validation'), t('collections.pickRegister'));
+      return;
+    }
+    const saleSession = register.cashRegisters.find((r) => r.id === draft.cashSessionId)?.id ?? register.defaultSessionId;
     if (canAddPayment && draft.documentType === 'invoice' && draft.paymentType === 'cash'
       && tenderProblem(draft.paymentMethod, draft.cashTendered, draft.total)) {
       Alert.alert(t('common.validation'), t('createInvoice.cashShort', { total: formatCurrency(draft.total) }));
@@ -1646,6 +1716,8 @@ export default function CreateInvoiceScreen() {
             inv.notes = draft.notes;
             inv.salesmanId = saleSalesman();
             inv.invoiceTypeId = draft.invoiceTypeId;
+            inv.cashSessionId = saleSession;
+            inv.occurredAt = inv.occurredAt || new Date().toISOString();
             inv.metaJson = withTypedName(inv.metaJson);
             inv.isLocal = true;
             inv.syncErrorJson = null;
@@ -1752,6 +1824,8 @@ export default function CreateInvoiceScreen() {
             inv.notes = draft.notes;
             inv.salesmanId = saleSalesman();
             inv.invoiceTypeId = draft.invoiceTypeId;
+            inv.cashSessionId = saleSession;
+            inv.occurredAt = inv.occurredAt || new Date().toISOString();
             inv.metaJson = withTypedName(inv.metaJson);
             inv.isLocal = true;
             inv.paymentJson = paymentData;
