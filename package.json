@@ -9,7 +9,9 @@
     "web": "expo start --web",
     "desktop:dev": "tsc -p desktop/tsconfig.json && concurrently \"expo start --web --port 8081\" \"wait-on http://localhost:8081 && NODE_ENV=development electron desktop/dist/main.js\"",
     "desktop:build-web": "expo export --platform web",
-    "desktop:package": "npm run desktop:build-web && tsc -p desktop/tsconfig.json && electron-forge package --config desktop/forge.config.ts"
+    "desktop:package": "npm run desktop:build-web && tsc -p desktop/tsconfig.json && electron-forge package --config desktop/forge.config.ts",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@expo-google-fonts/dm-sans": "^0.4.2",
@@ -54,6 +56,7 @@
     "electron": "^33.3.0",
     "tsx": "^4.19.0",
     "typescript": "~5.9.2",
+    "vitest": "^4.1.11",
     "wait-on": "^8.0.0"
   },
   "private": true

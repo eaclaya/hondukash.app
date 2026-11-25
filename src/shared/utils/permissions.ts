@@ -1,4 +1,4 @@
-import type { UserProfile, AppConfig } from '@/shared/types'
+import type { UserProfile } from '@/shared/types'
 
 /**
  * Check if a user has a specific permission string.
@@ -27,20 +27,18 @@ export function hasAnyPermission(user: UserProfile | null, permissions: string[]
 
 /**
  * Check if user can create invoices.
- * Requires both config feature flag AND user permission.
+ * The permission alone: the app on/off switch was removed on the server.
  */
-export function canCreateInvoices(config: AppConfig | null, user: UserProfile | null): boolean {
-  if (!config || !user) return false
-  if (!config.features.app_invoices_enabled) return false
+export function canCreateInvoices(user: UserProfile | null): boolean {
+  if (!user) return false
   return hasPermission(user, 'invoices:create')
 }
 
 /**
  * Check if user can create quotes.
- * Requires both config feature flag AND user permission.
+ * The permission alone: the app on/off switch was removed on the server.
  */
-export function canCreateQuotes(config: AppConfig | null, user: UserProfile | null): boolean {
-  if (!config || !user) return false
-  if (!config.features.app_quotes_enabled) return false
+export function canCreateQuotes(user: UserProfile | null): boolean {
+  if (!user) return false
   return hasPermission(user, 'quotes:create')
 }

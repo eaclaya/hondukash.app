@@ -1,7 +1,7 @@
 /**
  * Calculation engine — mirrors the server-side formulas exactly.
- * Prices keep 4 decimal places; every money figure on a line (discount, subtotal, tax, total)
- * settles to whole cents, and document totals are sums of settled lines.
+ * Prices and discounts keep 4 decimal places (decision 6 of the web's checkout contract); a line's
+ * subtotal, tax and total settle to whole cents, and document totals are sums of settled lines.
  */
 
 import type { PricingRuleConfig, PricingConditionGroup, PricingCondition } from '@/shared/types'
@@ -23,8 +23,29 @@ export function cents(n: number): number {
   return (n < 0 ? -1 : 1) * (rounded / 100)
 }
 
+/**
+ * Four decimals, half away from zero, on the decimal the double reads as — what PHP's
+ * `round($x, 4)` behind `Money::precise` does. Scaling by 10000 first is not the same operation:
+ * a value a whisker under the tie can land on it once multiplied. Copied from the desktop's money.ts.
+ */
+export function precise(value: number): number {
+  if (!Number.isFinite(value)) return 0
+  const magnitude = Math.abs(value)
+  if (magnitude < 0.00005) return 0
+  if (magnitude >= 1e15) return value
+  const digits = magnitude.toString()
+  const point = digits.indexOf('.')
+  if (point < 0) return value
+  const fraction = digits.slice(point + 1)
+  if (fraction.length <= 4) return value
+  const kept = BigInt(digits.slice(0, point) + fraction.slice(0, 4))
+  const rounded = fraction.charCodeAt(4) - 48 >= 5 ? kept + 1n : kept
+  return ((value < 0 ? -1 : 1) * Number(rounded)) / 10000
+}
+
+/** The discount keeps its four decimals: settling it to cents first moves the net it comes off. */
 function settledSubtotal(quantity: number, unitPrice: number, discountAmount: number): number {
-  return cents(Math.max(quantity * unitPrice - cents(discountAmount), 0))
+  return cents(Math.max(quantity * unitPrice - precise(discountAmount), 0))
 }
 
 // ── Tax & line calculations ───────────────────────────────
@@ -45,7 +66,7 @@ export function calculateTaxAmount(
   if (taxRateType === 'fixed') {
     return cents(Math.max(taxRateValue * Math.max(quantity, 1), 0))
   }
-  const net = Math.max(quantity * unitPrice - cents(discountAmount), 0)
+  const net = Math.max(quantity * unitPrice - precise(discountAmount), 0)
   const subtotal = cents(net)
   if (taxInclusive) {
     return Math.max(cents(cents(net * (1 + taxRateValue / 100)) - subtotal), 0)
@@ -85,7 +106,7 @@ export function calculateSummary(
   for (const item of items) {
     subtotal += settledSubtotal(item.quantity, item.unitPrice, item.discountAmount)
     taxAmount += cents(item.taxAmount)
-    discountAmount += cents(item.discountAmount)
+    discountAmount += precise(item.discountAmount)
   }
 
   subtotal = cents(subtotal)
@@ -117,7 +138,7 @@ export function calculateDiscountAmount(
 
   if (discountType === 'percentage') {
     const lineSubtotal = quantity * unitPrice
-    return cents(lineSubtotal * (discountValue / 100))
+    return precise(lineSubtotal * (discountValue / 100))
   }
 
   // fixed
@@ -125,7 +146,7 @@ export function calculateDiscountAmount(
   if (taxInclusive && taxRateValue > 0) {
     fixedAmount = fixedAmount / (1 + taxRateValue / 100)
   }
-  return cents(fixedAmount)
+  return precise(fixedAmount)
 }
 
 /**

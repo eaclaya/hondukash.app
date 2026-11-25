@@ -1,7 +1,58 @@
 import { create } from 'zustand'
-import { calculateLineTotal, calculateTaxAmount, calculateSummary } from '@/shared/utils/calculations'
+import { calculateSummary } from '@/shared/utils/calculations'
 
-interface DraftItem {
+/**
+ * Prices a cart the way the server's `POST /invoices/preview` does. Set by the invoice screen
+ * from the synced catalogue (`usePricingEngine`); the push stores the device's prices as sent,
+ * so every figure on a line comes from here rather than from the screen.
+ */
+export type CartPricer = (cart: PreviewCart) => PreviewResult
+
+export interface PreviewCart {
+  client_id: string | null
+  /** Present (possibly null) when the seller chose a document list or "Detalle". */
+  price_list_id?: string | null
+  items: Array<{
+    product_id: string
+    quantity: number
+    discount_amount: number
+    manual_discount_type: 'percentage' | 'fixed' | 'none'
+    manual_discount_value: number
+    price_list_id: string | null
+  }>
+}
+
+export interface PreviewResult {
+  items: Array<{
+    unit_price: number
+    discount_amount: number
+    tax_amount: number
+    total: number
+    applied_rules: Array<Record<string, unknown>>
+    list_price: number | null
+    tax_rate_id: string | null
+    tax_rate_type: string | null
+    tax_rate_value: number | null
+    cost_price: number | null
+    below_cost: boolean
+  }>
+  totals: { gross_subtotal: number; subtotal: number; discount: number; tax_amount: number; total: number }
+}
+
+/** What a seller sets on a line; everything else on it is priced. */
+export interface DraftLineInput {
+  productId: string
+  productName: string
+  productThumbUrl: string | null
+  sku: string | null
+  description: string | null
+  quantity: number
+  manualDiscountType?: 'percentage' | 'fixed' | null
+  manualDiscountValue?: number
+  priceListId?: string | null
+}
+
+export interface DraftItem {
   productId: string
   productName: string
   productThumbUrl: string | null
@@ -66,12 +117,25 @@ interface InvoiceDraftState {
   cashTendered: number
 
   // Computed
+  grossSubtotal: number
   subtotal: number
   taxAmount: number
   discountAmount: number
   total: number
 
+  pricer: CartPricer | null
+
   // Actions
+  setPricer: (pricer: CartPricer | null) => void
+  /** Re-price every line and the totals with the current pricer. */
+  reprice: () => void
+  /**
+   * What one product would sell at on this draft right now (client, lists, rules), without
+   * adding it: the price-with-tax a product list shows. Null until the pricer is set.
+   */
+  previewLine: (productId: string, quantity?: number) => PreviewResult['items'][number] | null
+  /** Add a line, or add its quantity to the line already selling that product. */
+  addLine: (line: DraftLineInput) => void
   setStep: (step: number) => void
   nextStep: () => void
   prevStep: () => void
@@ -94,7 +158,16 @@ interface InvoiceDraftState {
   reset: () => void
 }
 
+/** Totals for lines that were not priced by the engine (no pricer yet, e.g. a loaded edit). */
 function computeTotals(items: DraftItem[]) {
+  const gross = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0)
+  return {
+    grossSubtotal: Math.round(gross * 100) / 100,
+    ...summarize(items),
+  }
+}
+
+function summarize(items: DraftItem[]) {
   return calculateSummary(
     items.map((item) => ({
       quantity: item.quantity,
@@ -104,6 +177,61 @@ function computeTotals(items: DraftItem[]) {
       total: item.total,
     }))
   )
+}
+
+function cartOf(state: InvoiceDraftState): PreviewCart {
+  const cart: PreviewCart = {
+    client_id: state.clientId,
+    items: state.items.map((item) => ({
+      product_id: item.productId,
+      quantity: item.quantity,
+      // The engine adds this to what it computes; every discount here is recomputed from inputs.
+      discount_amount: 0,
+      manual_discount_type: item.manualDiscountType ?? 'none',
+      manual_discount_value: item.manualDiscountValue ?? 0,
+      price_list_id: item.priceListId ?? null,
+    })),
+  }
+  if (state.invoicePriceListCleared) cart.price_list_id = null
+  else if (state.invoicePriceListId) cart.price_list_id = state.invoicePriceListId
+  return cart
+}
+
+function pricedState(state: InvoiceDraftState, items: DraftItem[]): Partial<InvoiceDraftState> {
+  const pricer = state.pricer
+  if (!pricer || items.length === 0) return { items, ...computeTotals(items) }
+
+  const result = pricer(cartOf({ ...state, items }))
+  const priced = items.map((item, index) => {
+    const line = result.items[index]
+    if (!line) return item
+    const rules = Array.isArray(line.applied_rules) ? line.applied_rules : []
+    return {
+      ...item,
+      unitPrice: line.unit_price,
+      // The price before any discount: rule and manual discounts now sit in discountAmount.
+      baseUnitPrice: line.unit_price,
+      discountAmount: line.discount_amount,
+      taxAmount: line.tax_amount,
+      total: line.total,
+      taxRateId: line.tax_rate_id ?? item.taxRateId,
+      taxRateValue: Number(line.tax_rate_value ?? 0),
+      taxRate: Number(line.tax_rate_value ?? 0),
+      taxRateType: (line.tax_rate_type === 'fixed_amount' ? 'fixed' : 'percentage') as DraftItem['taxRateType'],
+      costPrice: line.cost_price ?? 0,
+      belowCost: Boolean(line.below_cost),
+      hasListPrice: line.list_price !== null && line.list_price !== undefined,
+      appliedRulesJson: rules.length > 0 ? JSON.stringify(rules) : null,
+    }
+  })
+  return {
+    items: priced,
+    grossSubtotal: result.totals.gross_subtotal,
+    subtotal: result.totals.subtotal,
+    taxAmount: result.totals.tax_amount,
+    discountAmount: result.totals.discount,
+    total: result.totals.total,
+  }
 }
 
 export const useInvoiceDraftStore = create<InvoiceDraftState>((set, get) => ({
@@ -125,37 +253,96 @@ export const useInvoiceDraftStore = create<InvoiceDraftState>((set, get) => ({
   paymentAccountId: null,
   referenceNumber: null,
   cashTendered: 0,
+  grossSubtotal: 0,
   subtotal: 0,
   taxAmount: 0,
   discountAmount: 0,
   total: 0,
+  pricer: null,
+
+  setPricer: (pricer) => {
+    set({ pricer })
+    if (pricer) get().reprice()
+  },
+
+  reprice: () => set((s) => pricedState(s, s.items)),
+
+  previewLine: (productId, quantity = 1) => {
+    const state = get()
+    if (!state.pricer) return null
+    const cart = cartOf({
+      ...state,
+      items: [{ productId, quantity, manualDiscountType: null, manualDiscountValue: 0, priceListId: null } as DraftItem],
+    })
+    return state.pricer(cart).items[0] ?? null
+  },
+
+  addLine: (line) => {
+    const state = get()
+    const existing = state.items.findIndex((item) => item.productId === line.productId)
+    if (existing >= 0) {
+      const items = [...state.items]
+      items[existing] = { ...items[existing], quantity: items[existing].quantity + line.quantity }
+      set(pricedState(state, items))
+      return
+    }
+    const item: DraftItem = {
+      productId: line.productId,
+      productName: line.productName,
+      productThumbUrl: line.productThumbUrl,
+      sku: line.sku,
+      description: line.description,
+      quantity: line.quantity,
+      unitPrice: 0,
+      baseUnitPrice: 0,
+      costPrice: 0,
+      discountAmount: 0,
+      taxAmount: 0,
+      taxRate: 0,
+      taxRateId: null,
+      taxRateValue: 0,
+      taxRateType: 'percentage',
+      manualDiscountType: line.manualDiscountType ?? null,
+      manualDiscountValue: line.manualDiscountValue ?? 0,
+      total: 0,
+      priceListId: line.priceListId ?? null,
+      sourcePriceListId: null,
+      hasListPrice: false,
+      appliedRulesJson: null,
+    }
+    set(pricedState(state, [...state.items, item]))
+  },
 
   setStep: (step) => set({ step }),
   nextStep: () => set((s) => ({ step: Math.min(s.step + 1, 3) })),
   prevStep: () => set((s) => ({ step: Math.max(s.step - 1, 0) })),
 
-  setClient: (clientId, clientName, priceListId, salesmanId) => set({
-    clientId,
-    clientName,
-    clientPriceListId: priceListId ?? null,
-    clientSalesmanId: salesmanId ?? null,
-    salesmanId: salesmanId ?? null,
-  }),
+  setClient: (clientId, clientName, priceListId, salesmanId) => {
+    set({
+      clientId,
+      clientName,
+      clientPriceListId: priceListId ?? null,
+      clientSalesmanId: salesmanId ?? null,
+      salesmanId: salesmanId ?? null,
+    })
+    get().reprice()
+  },
 
   addItem: (item) => {
-    const items = [...get().items, item]
-    set({ items, ...computeTotals(items) })
+    const state = get()
+    set(pricedState(state, [...state.items, item]))
   },
 
   updateItem: (index, updates) => {
-    const items = [...get().items]
+    const state = get()
+    const items = [...state.items]
     items[index] = { ...items[index], ...updates }
-    set({ items, ...computeTotals(items) })
+    set(pricedState(state, items))
   },
 
   removeItem: (index) => {
-    const items = get().items.filter((_, i) => i !== index)
-    set({ items, ...computeTotals(items) })
+    const state = get()
+    set(pricedState(state, state.items.filter((_, i) => i !== index)))
   },
 
   setDocumentType: (documentType) => set({ documentType }),
@@ -168,21 +355,22 @@ export const useInvoiceDraftStore = create<InvoiceDraftState>((set, get) => ({
   setReferenceNumber: (referenceNumber) => set({ referenceNumber }),
   setCashTendered: (cashTendered) => set({ cashTendered }),
 
-  setInvoicePriceList: (priceListId, cleared) => set({
-    invoicePriceListId: priceListId,
-    invoicePriceListCleared: cleared ?? false,
-  }),
+  setInvoicePriceList: (priceListId, cleared) => {
+    set({
+      invoicePriceListId: priceListId,
+      invoicePriceListCleared: cleared ?? false,
+    })
+    get().reprice()
+  },
 
   setItemPriceList: (index, priceListId) => {
-    const items = [...get().items]
+    const state = get()
+    const items = [...state.items]
     items[index] = { ...items[index], priceListId }
-    set({ items })
+    set(pricedState(state, items))
   },
 
-  recalculateTotals: () => {
-    const { items } = get()
-    set(computeTotals(items))
-  },
+  recalculateTotals: () => get().reprice(),
 
   reset: () => set({
     step: 0,
@@ -203,6 +391,7 @@ export const useInvoiceDraftStore = create<InvoiceDraftState>((set, get) => ({
     paymentAccountId: null,
     referenceNumber: null,
     cashTendered: 0,
+    grossSubtotal: 0,
     subtotal: 0,
     taxAmount: 0,
     discountAmount: 0,

@@ -104,6 +104,18 @@ export async function forceFullResync(): Promise<void> {
 let pendingSyncRequest = false;
 
 /**
+ * The schema version whose new columns a delta pull cannot fill: rows pulled before it never
+ * come back unless they change on the server. One full pull after upgrading to it fills them.
+ */
+const FULL_PULL_SCHEMA = 9;
+const FULL_PULL_KEY = 'full_pull_schema';
+
+async function needsFullPull(): Promise<boolean> {
+  const done = Number(await database.localStorage.get<string>(FULL_PULL_KEY));
+  return !(done >= FULL_PULL_SCHEMA);
+}
+
+/**
  * Run a full sync cycle using WatermelonDB's synchronize().
  * Pull-then-push model: fetch server changes first, then push local changes.
  * If a sync is already in progress, queues exactly one re-run after it completes
@@ -151,11 +163,12 @@ export async function runSync(): Promise<void> {
     let pendingMappings: PushResults = {};
 
     const log: SyncLog = {};
+    const fullPull = await needsFullPull();
     await synchronize({
       database,
       sendCreatedAsUpdated: true,
       pullChanges: async ({ lastPulledAt }) => {
-        return pullChanges(storeId, lastPulledAt ?? null);
+        return pullChanges(storeId, fullPull ? null : lastPulledAt ?? null);
       },
       pushChanges: async ({ changes }) => {
         syncStore.setSyncing('pushing');
@@ -179,6 +192,7 @@ export async function runSync(): Promise<void> {
     // for new records (they arrive as "updated"). Mark all is_local records
     // as synced now that synchronize() completed successfully.
     await markLocalRecordsSynced();
+    if (fullPull) await database.localStorage.set(FULL_PULL_KEY, String(FULL_PULL_SCHEMA));
 
     const timestamp = Math.floor(Date.now() / 1000);
     syncStore.setSyncSuccess(timestamp);

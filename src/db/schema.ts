@@ -1,7 +1,7 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb'
 
 export default appSchema({
-  version: 8,
+  version: 9,
   tables: [
     tableSchema({
       name: 'products',
@@ -18,6 +18,7 @@ export default appSchema({
         { name: 'tax_rate_id', type: 'string', isOptional: true },
         { name: 'is_active', type: 'boolean' },
         { name: 'images_json', type: 'string', isOptional: true },
+        { name: 'tags_json', type: 'string', isOptional: true },
         { name: 'server_created_at', type: 'number', isOptional: true },
         { name: 'server_updated_at', type: 'number', isOptional: true },
       ],
@@ -50,6 +51,14 @@ export default appSchema({
         { name: 'is_local', type: 'boolean' },
         { name: 'salesman_id', type: 'string', isOptional: true },
         { name: 'price_list_id', type: 'string', isOptional: true },
+        { name: 'tags_json', type: 'string', isOptional: true },
+        { name: 'parent_id', type: 'string', isOptional: true },
+        { name: 'credit_limit', type: 'number', isOptional: true },
+        { name: 'credit_allowed', type: 'boolean', isOptional: true },
+        { name: 'is_walk_in', type: 'boolean', isOptional: true },
+        { name: 'is_preselected', type: 'boolean', isOptional: true },
+        { name: 'salesman_type', type: 'string', isOptional: true },
+        { name: 'field_rep_ids_json', type: 'string', isOptional: true },
         { name: 'server_created_at', type: 'number', isOptional: true },
         { name: 'server_updated_at', type: 'number', isOptional: true },
       ],
@@ -177,6 +186,8 @@ export default appSchema({
         { name: 'name', type: 'string' },
         { name: 'tax_rate', type: 'number' },
         { name: 'calculation_type', type: 'string' },
+        { name: 'compound', type: 'boolean', isOptional: true },
+        { name: 'rules_json', type: 'string', isOptional: true },
         { name: 'is_default', type: 'boolean' },
       ],
     }),

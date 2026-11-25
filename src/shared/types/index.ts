@@ -45,10 +45,8 @@ export interface AppConfigAccounting {
 }
 
 export interface AppConfigFeatures {
-  app_invoices_enabled: boolean
-  app_invoices_roles: string[]
-  app_quotes_enabled: boolean
-  app_quotes_roles: string[]
+  /** Cash management module on for the tenant (registers, cash sessions). */
+  cash_management?: boolean
 }
 
 export interface AppConfigInvoices {
