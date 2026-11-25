@@ -1,7 +1,7 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb'
 
 export default appSchema({
-  version: 10,
+  version: 11,
   tables: [
     tableSchema({
       name: 'products',
@@ -59,6 +59,8 @@ export default appSchema({
         { name: 'is_preselected', type: 'boolean', isOptional: true },
         { name: 'salesman_type', type: 'string', isOptional: true },
         { name: 'field_rep_ids_json', type: 'string', isOptional: true },
+        { name: 'approval_status', type: 'string', isOptional: true },
+        { name: 'sync_error_json', type: 'string', isOptional: true },
         { name: 'server_created_at', type: 'number', isOptional: true },
         { name: 'server_updated_at', type: 'number', isOptional: true },
       ],
@@ -87,6 +89,7 @@ export default appSchema({
         { name: 'sync_error_json', type: 'string', isOptional: true },
         { name: 'payment_json', type: 'string', isOptional: true },
         { name: 'price_list_id', type: 'string', isOptional: true },
+        { name: 'sequence_json', type: 'string', isOptional: true },
         { name: 'server_created_at', type: 'number', isOptional: true },
       ],
     }),
@@ -131,6 +134,7 @@ export default appSchema({
         { name: 'meta_json', type: 'string', isOptional: true },
         { name: 'price_list_id', type: 'string', isOptional: true },
         { name: 'discount_amount', type: 'number', isOptional: true },
+        { name: 'sync_error_json', type: 'string', isOptional: true },
         { name: 'is_local', type: 'boolean' },
         { name: 'server_created_at', type: 'number', isOptional: true },
       ],

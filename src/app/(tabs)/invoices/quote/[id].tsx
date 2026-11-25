@@ -16,6 +16,8 @@ import { formatDate } from '@/shared/utils'
 import { useTranslation } from '@/i18n'
 import { useTheme, type Colors } from '@/theme'
 import { useFeatureAccess } from '@/hooks/useFeatureAccess'
+import SyncErrorNotice from '@/components/SyncErrorNotice'
+import { isParked } from '@/sync/syncState'
 import type Quote from '@/db/models/Quote'
 import type QuoteItem from '@/db/models/QuoteItem'
 import type Product from '@/db/models/Product'
@@ -148,6 +150,17 @@ export default function QuoteDetailScreen() {
     return () => { cancelled = true }
   }, [quote?.id])
 
+  const handleRetry = async () => {
+    if (!quote) return
+    await database.write(async () => {
+      await quote.update((q: any) => {
+        q.syncErrorJson = null
+      })
+    })
+    runSync().catch((e) => console.warn('[sync] retry failed:', e.message))
+    showToast(t('invoices.retryQueued'), 'info')
+  }
+
   const handleDelete = () => {
     if (!quote) return
     Alert.alert(
@@ -218,7 +231,11 @@ export default function QuoteDetailScreen() {
   }
   const moreActions: DocumentAction[] = [
     { key: 'share', label: t('invoices.shareSummary'), onPress: () => shareDocument(shareable) },
-    ...(quote.isLocal || canDeleteQuote
+    ...(isParked(quote.syncErrorJson)
+      ? [{ key: 'retry', label: t('invoices.retrySend'), onPress: handleRetry }]
+      : []),
+    // The push ignores deletes of a quote the server already has.
+    ...(!quote.serverId && (quote.isLocal || canDeleteQuote)
       ? [{ key: 'delete', label: t('common.delete'), onPress: handleDelete, destructive: true }]
       : []),
   ]
@@ -237,12 +254,17 @@ export default function QuoteDetailScreen() {
           badges={
             <>
               <Badge label={status.label} bg={status.bg} color={status.color} />
-              {quote.isLocal && (
+              {quote.isLocal && !quote.syncErrorJson && (
                 <Badge label={t('status.notSynced')} bg={colors.badge} color={colors.badgeText} />
+              )}
+              {quote.syncErrorJson && (
+                <Badge label={t('invoices.syncError')} bg={colors.dangerBg} color={colors.danger} />
               )}
             </>
           }
-        />
+        >
+          {quote.syncErrorJson && <SyncErrorNotice json={quote.syncErrorJson} />}
+        </DocumentSummary>
 
         {/* Customer / dates */}
         <Section title={t('invoices.details')}>

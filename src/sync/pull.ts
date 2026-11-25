@@ -253,6 +253,12 @@ function sanitizeRecord(record: any, table: string): any {
     delete sanitized.rules
   }
 
+  // The CAI range a pulled invoice was numbered from.
+  if (table === 'invoices' && 'sequence' in sanitized) {
+    sanitized.sequence_json = sanitized.sequence ? JSON.stringify(sanitized.sequence) : null
+    delete sanitized.sequence
+  }
+
   // Convert applied_rules → applied_rules_json for invoice_items/quote_items
   if ('applied_rules' in sanitized && sanitized.applied_rules !== undefined) {
     sanitized.applied_rules_json = typeof sanitized.applied_rules === 'string' ? sanitized.applied_rules : JSON.stringify(sanitized.applied_rules);

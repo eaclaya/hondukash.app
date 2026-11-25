@@ -30,6 +30,8 @@ export default class Invoice extends Model {
   @field('sync_error_json') syncErrorJson!: string | null
   @field('payment_json') paymentJson!: string | null
   @field('price_list_id') priceListId!: string | null
+  /** `{ identifier, start_sequence, end_sequence, limit_date }` of the CAI range, or null. */
+  @field('sequence_json') sequenceJson!: string | null
   @field('server_created_at') serverCreatedAt!: number | null
 
   @relation('clients', 'client_id') client!: any

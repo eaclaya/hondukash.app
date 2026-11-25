@@ -12,7 +12,8 @@ export interface StoreInfo {
   id: string
   name: string
   code: string
-  address?: string | null
+  /** The login payload sends the store's address as an object. */
+  address?: Record<string, unknown> | string | null
 }
 
 export interface TenantInfo {
@@ -119,8 +120,6 @@ export interface AppConfigPricing {
   price_lists: Array<{
     id: string
     name: string
-    discount_type: 'percentage' | 'fixed'
-    default_discount: number
     is_default: boolean
     sort_order: number
   }>
@@ -197,14 +196,28 @@ export interface PaginatedResponse<T = any> {
   next_cursor: string | null
 }
 
+/**
+ * Why a pushed document was refused. `invalid` and `rejected` will not pass on a retry: the seller
+ * has to change the sale. `register_required` and `server` will (checkout contract E §3.4).
+ */
+export type PushErrorCode = 'invalid' | 'rejected' | 'register_required' | 'server'
+
 export interface PushEntityResult {
   ok: boolean
   id_mappings: Record<string, string | { server_id: string; [key: string]: any }>
   errors?: Array<{
     local_id: string
     index: number
+    /** Absent on client pushes and on older servers. */
+    code?: PushErrorCode
+    retryable?: boolean
+    action?: string
     errors: Record<string, any>
   }>
+  /** Cash placed off the seller's register (`late_for_register`, `foreign_register`, …). */
+  warnings?: Array<{ local_id: string; index: number; code: string; message: string }>
+  /** Client pushes only: a client created pending approval cannot be sold to yet. */
+  approval_statuses?: Record<string, string>
 }
 
 export interface PushResponse {

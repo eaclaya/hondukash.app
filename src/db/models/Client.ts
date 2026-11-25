@@ -33,6 +33,9 @@ export default class Client extends Model {
   @field('is_preselected') isPreselected!: boolean | null
   @field('salesman_type') salesmanType!: string | null
   @text('field_rep_ids_json') fieldRepIdsJson!: string | null
+  /** `pending` while the server holds a client created on the device for approval. */
+  @field('approval_status') approvalStatus!: string | null
+  @field('sync_error_json') syncErrorJson!: string | null
   @field('server_created_at') serverCreatedAt!: number | null
   @field('server_updated_at') serverUpdatedAt!: number | null
 

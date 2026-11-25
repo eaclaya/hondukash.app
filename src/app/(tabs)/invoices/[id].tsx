@@ -37,6 +37,8 @@ import {
   type DocumentAction,
 } from '@/components/DocumentDetail'
 import { shareDocument, sendDocumentByWhatsApp } from '@/shared/utils/documentShare'
+import SyncErrorNotice from '@/components/SyncErrorNotice'
+import { isParked } from '@/sync/syncState'
 
 const PENDING_STATUSES = ['sent', 'partial', 'overdue']
 
@@ -152,6 +154,18 @@ export default function InvoiceDetailScreen() {
     loadItems()
     return () => { cancelled = true }
   }, [invoice?.id])
+
+  // Send a parked sale again as it is, e.g. once stock arrived or a client was approved.
+  const handleRetry = async () => {
+    if (!invoice) return
+    await database.write(async () => {
+      await invoice.update((inv: any) => {
+        inv.syncErrorJson = null
+      })
+    })
+    runSync().catch((e) => console.warn('[sync] retry failed:', e.message))
+    showToast(t('invoices.retryQueued'), 'info')
+  }
 
   const handleEdit = async () => {
     if (!invoice) return
@@ -370,12 +384,23 @@ export default function InvoiceDetailScreen() {
     totalLabel: t('invoices.total'),
   }
 
-  // Local records can always be edited/deleted; synced records require permissions
-  const canEdit = invoice.isLocal || canUpdateInvoice
-  const canDelete = invoice.isLocal || canDeleteInvoice
+  // Once the server has the sale, the device cannot change it: the push ignores edits and deletes
+  // of a synced document, so allowing them only made the phone disagree with the books.
+  const onServer = !!invoice.serverId
+  const canEdit = !onServer && (invoice.isLocal || canUpdateInvoice)
+  const canDelete = !onServer && (invoice.isLocal || canDeleteInvoice)
+  const parked = isParked(invoice.syncErrorJson)
+  const sequence = (() => {
+    try {
+      return invoice.sequenceJson ? (JSON.parse(invoice.sequenceJson) as { identifier?: string; limit_date?: string }) : null
+    } catch {
+      return null
+    }
+  })()
   const actions: Record<string, DocumentAction | null> = {
     share: { key: 'share', label: t('invoices.shareSummary'), onPress: () => shareDocument(shareable) },
     whatsapp: { key: 'whatsapp', label: t('invoices.sendWhatsApp'), onPress: () => sendDocumentByWhatsApp(shareable, clientPhone) },
+    retry: parked ? { key: 'retry', label: t('invoices.retrySend'), onPress: handleRetry } : null,
     edit: canEdit ? { key: 'edit', label: t('invoices.editInvoice'), onPress: handleEdit } : null,
     convert: invoice.isLocal && canCreateQuote ? { key: 'convert', label: t('invoices.convertToQuote'), onPress: handleConvertToQuote } : null,
     delete: canDelete ? { key: 'delete', label: t('common.delete'), onPress: handleDelete, destructive: true } : null,
@@ -387,7 +412,9 @@ export default function InvoiceDetailScreen() {
       ? 'share'
       : PENDING_STATUSES.includes(invoice.status) && !invoice.isLocal
         ? 'whatsapp'
-        : actions.edit
+        : parked && actions.edit
+          ? 'edit'
+          : actions.edit
           ? 'edit'
           : 'share'
   const primary = actions[primaryKey]!
@@ -416,22 +443,7 @@ export default function InvoiceDetailScreen() {
             </>
           }
         >
-          {invoice.syncErrorJson && (() => {
-            let errors: Record<string, any> = {}
-            try { errors = JSON.parse(invoice.syncErrorJson) } catch {}
-            return (
-              <View style={styles.syncErrorContainer}>
-                <Text style={[styles.syncErrorText, { fontFamily: 'DMSans_600SemiBold', fontWeight: '600', marginBottom: 4 }]}>
-                  {t('invoices.syncErrors')}
-                </Text>
-                {Object.entries(errors).map(([key, value]) => (
-                  <Text key={key} style={styles.syncErrorText}>
-                    {key}: {typeof value === 'object' ? JSON.stringify(value) : String(value)}
-                  </Text>
-                ))}
-              </View>
-            )
-          })()}
+          {invoice.syncErrorJson && <SyncErrorNotice json={invoice.syncErrorJson} />}
         </DocumentSummary>
 
         {/* Customer / dates / payment */}
@@ -444,6 +456,9 @@ export default function InvoiceDetailScreen() {
           <InfoRow label={t('invoices.issueDate')} value={formatDate(invoice.issueDate)} last={!invoice.dueDate && !invoice.isLocal} />
           {invoice.dueDate && (
             <InfoRow label={t('invoices.dueDate')} value={formatDate(invoice.dueDate)} last={!invoice.isLocal} />
+          )}
+          {sequence?.identifier && (
+            <InfoRow label="CAI" value={sequence.identifier} last={!invoice.isLocal} />
           )}
           {invoice.isLocal && <InfoRow label={t('invoices.status')} value={t('status.local')} last />}
         </Section>

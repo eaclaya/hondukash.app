@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useAuthStore } from '@/stores/auth';
 import { useConfigStore } from '@/stores/config';
 import { login as apiLogin, logout as apiLogout, qrLogin as apiQrLogin } from '@/api/auth';
-import { getConfig } from '@/api/config';
+import { markTokenIssued, refreshAppConfig } from '@/api/session';
 import { setTenantDomain, setAuthToken, clearCredentials } from '@/api/client';
 import * as SecureStore from '@/lib/storage';
 import { useSyncStore } from '@/stores/sync';
@@ -39,8 +39,8 @@ export function useAuth() {
 
   const fetchConfigAfterLogin = async () => {
     try {
-      const cfg = await getConfig();
-      configStore.setConfig(cfg);
+      await markTokenIssued();
+      await refreshAppConfig();
     } catch {
       // Config fetch failure is non-fatal at login time
     }

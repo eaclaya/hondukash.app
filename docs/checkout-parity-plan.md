@@ -72,7 +72,7 @@ do; `accounting.recoverable_purchase_tax` is not read yet. The old pricing helpe
       discount (rules included), tolerance 0.0001.
 - [x] 2.7 Quote push: send `manual_discount_type` / `manual_discount_value` (columns missing on
       `quote_items`) and `price_list_id`.
-- [~] 2.8 Picker hides inactive clients; quick-create doesn't force active; hold invoices of `pending`
+- [x] 2.8 Picker hides inactive clients; quick-create doesn't force active; hold invoices of `pending`
       clients (`approval_statuses` in the push response).
       Done: the picker hides inactive clients. Moved to 3.1: reading `approval_statuses` and holding a
       pending client's sales (it needs the push-result handling). A client created on the device stays
@@ -87,16 +87,25 @@ allows). The limit check uses the synced `balance`, which may count other stores
 
 ## Phase 3 — Sync robustness
 
-- [ ] 3.1 Keep `errors[].code` / `retryable`: park `invalid` / `rejected` sales for the user (today every
+- [x] 3.1 Keep `errors[].code` / `retryable`: park `invalid` / `rejected` sales for the user (today every
       error re-dirties the record and re-pushes forever); retry `server` / `register_required`;
       translated messages instead of raw JSON (`[id].tsx:419-433`).
-- [ ] 3.2 `client_uuid` on client push (a retry duplicates the client; fe3b54f doesn't cover it).
-- [ ] 3.3 Block edit/delete of documents with a `server_id`: the server ignores `updated` / `deleted`,
+- [x] 3.2 `client_uuid` on client push (a retry duplicates the client; fe3b54f doesn't cover it).
+- [x] 3.3 Block edit/delete of documents with a `server_id`: the server ignores `updated` / `deleted`,
       the device shows them synced and the money diverges. Never re-embed a payment on edit.
-- [ ] 3.4 Send `applied_rules` (array), not `applied_rules_json`; send `local_draft_number`.
-- [ ] 3.5 `GET /config?store_id=`; refresh permissions from `config.user`; call `auth/refresh`.
-- [ ] 3.6 Store push-response `sequence` (CAI, range, limit date — print/share), `payment`, `register`,
+- [x] 3.4 Send `applied_rules` (array), not `applied_rules_json`; send `local_draft_number`.
+- [x] 3.5 `GET /config?store_id=`; refresh permissions from `config.user`; call `auth/refresh`.
+- [~] 3.6 Store push-response `sequence` (CAI, range, limit date — print/share), `payment`, `register`,
       `warnings`; drop stale types (price-list `discount_type`, `default_discount`, `StoreInfo.address`).
+
+Phase 3 notes: `src/sync/syncState.ts` (tested) keeps each refusal as `{code, retryable, errors}`.
+`invalid` / `rejected` park the document (not pushed until edited or "Reintentar envío"); `server` /
+`register_required` retry. Every unsent invoice and quote is offered on each sync, not only dirty
+ones, so a sale held for a pending client goes out once the pull shows it active. Refused quotes and
+clients are now kept with their error (they were dropped). Schema v11: client `approval_status` /
+`sync_error_json`, quote `sync_error_json`, invoice `sequence_json` (shown as CAI on the detail).
+Config is read per store and its permissions replace the login's; the token renews weekly.
+Open from 3.6: push `warnings` and the `payment` / `register` blocks are only logged, not shown.
 
 ## Phase 4 — Checkout features
 
