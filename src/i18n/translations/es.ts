@@ -76,7 +76,9 @@ const es = {
     businessCodeMissing: 'Por favor ingrese un código de empresa primero.',
     loginFailed: 'Error de inicio de sesión. Verifique sus credenciales.',
     networkError: 'Error de conexión. Verifique su conexión a internet.',
-    signOutConfirm: '¿Está seguro que desea cerrar sesión?'
+    signOutConfirm: '¿Está seguro que desea cerrar sesión?',
+    unsyncedTitle: 'Cambios sin sincronizar',
+    unsyncedMessage: 'Este dispositivo tiene ventas o clientes que el servidor aún no ha recibido. Cerrar sesión los eliminaría. Sincronice primero y luego cierre sesión.'
   },
 
   qrScan: {
@@ -345,6 +347,7 @@ const es = {
     needOnlineReset: 'Necesita estar en línea para restablecer datos.',
     syncFailed: 'Sincronización Fallida',
     syncFailedMessage: 'No se pudo completar la sincronización. Intente de nuevo.',
+    unsyncedResetMessage: 'Este dispositivo tiene ventas o clientes que el servidor aún no ha recibido. Restablecer los datos locales los eliminaría. Sincronice primero y luego restablezca.',
     resetSuccess: 'Los datos locales han sido restablecidos y re-sincronizados.',
     resetFailed: 'Error al restablecer datos. Intente de nuevo.',
     appVersion: 'HonduKash App v1.0.0',

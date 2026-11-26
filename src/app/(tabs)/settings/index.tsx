@@ -7,6 +7,7 @@ import { useNetworkStatus, useNetworkOverride } from '@/hooks/useNetworkStatus';
 import { useAuth } from '@/hooks/useAuth';
 import { timeAgo } from '@/shared/utils';
 import { database } from '@/db';
+import { hasUnsyncedWork } from '@/sync/engine';
 import { useTranslation, useLocaleStore } from '@/i18n';
 import type { Locale } from '@/i18n';
 import { useTheme } from '@/theme';
@@ -37,7 +38,15 @@ export default function SettingsScreen() {
     }
   };
 
-  const handleResetData = () => {
+  const handleResetData = async () => {
+    if (await hasUnsyncedWork()) {
+      Alert.alert(t('auth.unsyncedTitle'), t('settings.unsyncedResetMessage'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('settings.syncNow'), onPress: () => sync() }
+      ]);
+      return;
+    }
+
     Alert.alert(t('settings.resetLocalData'), t('settings.resetConfirmMessage'), [
       { text: t('common.cancel'), style: 'cancel' },
       {
@@ -62,7 +71,15 @@ export default function SettingsScreen() {
     ]);
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    if (await hasUnsyncedWork()) {
+      Alert.alert(t('auth.unsyncedTitle'), t('auth.unsyncedMessage'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('settings.syncNow'), onPress: () => sync() }
+      ]);
+      return;
+    }
+
     Alert.alert(t('auth.signOut'), t('auth.signOutConfirm'), [
       { text: t('common.cancel'), style: 'cancel' },
       {
