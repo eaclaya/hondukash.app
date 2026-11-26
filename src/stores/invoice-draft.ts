@@ -49,6 +49,8 @@ export interface DraftLineInput {
   sku: string | null
   description: string | null
   quantity: number
+  /** The product's catalogue `base_price`: stored as the line's `base_unit_price`, as the server does. */
+  basePrice: number
   manualDiscountType?: 'percentage' | 'fixed' | null
   manualDiscountValue?: number
   priceListId?: string | null
@@ -62,6 +64,7 @@ export interface DraftItem {
   description: string | null
   quantity: number
   unitPrice: number
+  /** The catalogue price before any list, rule or typed price (`products.base_price`); never repriced. */
   baseUnitPrice: number
   costPrice: number
   discountAmount: number
@@ -226,8 +229,6 @@ function pricedState(state: InvoiceDraftState, items: DraftItem[]): Partial<Invo
     return {
       ...item,
       unitPrice: line.unit_price,
-      // The price before any discount: rule and manual discounts now sit in discountAmount.
-      baseUnitPrice: line.unit_price,
       discountAmount: line.discount_amount,
       taxAmount: line.tax_amount,
       total: line.total,
@@ -276,7 +277,6 @@ function pricedState(state: InvoiceDraftState, items: DraftItem[]): Partial<Invo
     return {
       ...item,
       unitPrice: line.unitPrice,
-      baseUnitPrice: line.unitPrice,
       discountAmount: line.discountAmount,
       taxAmount: line.taxAmount,
       total: line.total,
@@ -375,7 +375,7 @@ export const useInvoiceDraftStore = create<InvoiceDraftState>((set, get) => ({
       description: line.description,
       quantity: line.quantity,
       unitPrice: 0,
-      baseUnitPrice: 0,
+      baseUnitPrice: line.basePrice,
       costPrice: 0,
       discountAmount: 0,
       taxAmount: 0,

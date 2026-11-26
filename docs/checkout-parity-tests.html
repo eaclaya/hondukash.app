@@ -159,8 +159,6 @@ ol.setup li { margin: 6px 0; }
         <li>An inherited or document-level price list is stored on the invoice, never on its lines; the web stamps it on every
           line and leaves the invoice's null. Money is identical; a report on <code>invoice_items.price_list_id</code> reads these
           sales as priced from no list. Desktop P12; replay: lael <code>FA-2026-0008…0012</code>, smd <code>0001-0002-00001001</code>.</li>
-        <li>A line's <code>base_unit_price</code> is stored as the priced unit (after the list or the typed price), where the web
-          stores the catalogue price before it. App only (the desktop matches the web); replay: every line priced by a list or typed.</li>
         <li>Push <code>warnings</code> (cash held for review) and the <code>payment</code>/<code>register</code> result are logged, not shown.</li>
         <li><code>accounting.recoverable_purchase_tax</code> is not read; the engine always nets recoverable tax out of cost.</li>
         <li><code>credit.exactDueDate</code>: only the listed terms are offered, never a free date.</li>
