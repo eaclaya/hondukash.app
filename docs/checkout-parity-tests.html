@@ -152,7 +152,15 @@ ol.setup li { margin: 6px 0; }
       <h3>Known gaps (expected to fail or not apply)</h3>
       <p class="sub">Cases tagged <span class="tag gap">known gap</span> test something the app does not do yet. Run them anyway: record what happens, so the gap is measured.</p>
       <ul>
-        <li>Partial payments and split tenders at the counter (a sale is paid in full or left unpaid).</li>
+        <li>Partial payments and split tenders at the counter (a sale is paid in full or left unpaid). Desktop D6; the
+          2026-11-26 replay rang smd <code>0001-0002-00001000</code> paid in full where the web left it <code>partial</code>.</li>
+        <li>A seller who holds <code>invoices:add_payment</code> cannot save a cash invoice unpaid: the confirm step always
+          collects. Only a seller without the right saves one owing. Desktop D8; the replay rang demo <code>FA-2026-0004</code> collected.</li>
+        <li>An inherited or document-level price list is stored on the invoice, never on its lines; the web stamps it on every
+          line and leaves the invoice's null. Money is identical; a report on <code>invoice_items.price_list_id</code> reads these
+          sales as priced from no list. Desktop P12; replay: lael <code>FA-2026-0008…0012</code>, smd <code>0001-0002-00001001</code>.</li>
+        <li>A line's <code>base_unit_price</code> is stored as the priced unit (after the list or the typed price), where the web
+          stores the catalogue price before it. App only (the desktop matches the web); replay: every line priced by a list or typed.</li>
         <li>Push <code>warnings</code> (cash held for review) and the <code>payment</code>/<code>register</code> result are logged, not shown.</li>
         <li><code>accounting.recoverable_purchase_tax</code> is not read; the engine always nets recoverable tax out of cost.</li>
         <li><code>credit.exactDueDate</code>: only the listed terms are offered, never a free date.</li>
