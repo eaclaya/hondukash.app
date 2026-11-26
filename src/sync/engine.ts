@@ -7,6 +7,7 @@ import { fetchSyncCounts } from '@/api/sync';
 import { useSyncStore } from '@/stores/sync';
 import { useAuthStore } from '@/stores/auth';
 import { getAuthToken } from '@/api/client';
+import { useNetworkOverride } from '@/hooks/useNetworkStatus';
 
 /** Max time a sync can run before the watchdog force-resets isSyncing (ms). */
 const SYNC_WATCHDOG_MS = 5 * 60 * 1000;
@@ -28,6 +29,17 @@ function recoverStuckSync(): void {
   }
 }
 
+/**
+ * Whether the user forced the app offline (Settings). The HTTP client does not read the override,
+ * so every path that pushes asks here: pull-to-refresh, "Reintentar envío" and the post-action
+ * syncs call runSync() directly, and without this they push through a forced-offline switch.
+ */
+function forcedOffline(): boolean {
+  if (useNetworkOverride.getState().override !== false) return false;
+  if (__DEV__) console.warn('[sync] forced offline: not syncing');
+  return true;
+}
+
 /** Returns true if the error is a network/offline error (not a server error). */
 function isNetworkError(error: any): boolean {
   if (error.response) return false; // Got a response = server reachable
@@ -40,6 +52,7 @@ function isNetworkError(error: any): boolean {
  * a concurrent bootstrap when it sees lastSyncAt === null.
  */
 export async function forceFullResync(): Promise<void> {
+  if (forcedOffline()) return;
   const syncStore = useSyncStore.getState();
 
   // Set syncing FIRST to block any other sync triggers during reset
@@ -126,6 +139,7 @@ export async function runSync(): Promise<void> {
   const authStore = useAuthStore.getState();
 
   if (!authStore.isAuthenticated) return;
+  if (forcedOffline()) return;
 
   // Recover from a stuck sync (e.g. app was killed mid-sync)
   recoverStuckSync();
