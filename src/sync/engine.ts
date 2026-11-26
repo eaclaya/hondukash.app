@@ -7,6 +7,7 @@ import { fetchSyncCounts } from '@/api/sync';
 import { useSyncStore } from '@/stores/sync';
 import { useAuthStore } from '@/stores/auth';
 import { getAuthToken } from '@/api/client';
+import { useNetworkOverride } from '@/hooks/useNetworkStatus';
 
 /** Max time a sync can run before the watchdog force-resets isSyncing (ms). */
 const SYNC_WATCHDOG_MS = 5 * 60 * 1000;
@@ -28,6 +29,17 @@ function recoverStuckSync(): void {
   }
 }
 
+/**
+ * Whether the user forced the app offline (Settings). The HTTP client does not read the override,
+ * so every path that pushes asks here: pull-to-refresh, "Reintentar envío" and the post-action
+ * syncs call runSync() directly, and without this they push through a forced-offline switch.
+ */
+function forcedOffline(): boolean {
+  if (useNetworkOverride.getState().override !== false) return false;
+  if (__DEV__) console.warn('[sync] forced offline: not syncing');
+  return true;
+}
+
 /** Returns true if the error is a network/offline error (not a server error). */
 function isNetworkError(error: any): boolean {
   if (error.response) return false; // Got a response = server reachable
@@ -40,6 +52,7 @@ function isNetworkError(error: any): boolean {
  * a concurrent bootstrap when it sees lastSyncAt === null.
  */
 export async function forceFullResync(): Promise<void> {
+  if (forcedOffline()) return;
   const syncStore = useSyncStore.getState();
 
   // Set syncing FIRST to block any other sync triggers during reset
@@ -104,6 +117,18 @@ export async function forceFullResync(): Promise<void> {
 let pendingSyncRequest = false;
 
 /**
+ * The schema version whose new columns a delta pull cannot fill: rows pulled before it never
+ * come back unless they change on the server. One full pull after upgrading to it fills them.
+ */
+const FULL_PULL_SCHEMA = 9;
+const FULL_PULL_KEY = 'full_pull_schema';
+
+async function needsFullPull(): Promise<boolean> {
+  const done = Number(await database.localStorage.get<string>(FULL_PULL_KEY));
+  return !(done >= FULL_PULL_SCHEMA);
+}
+
+/**
  * Run a full sync cycle using WatermelonDB's synchronize().
  * Pull-then-push model: fetch server changes first, then push local changes.
  * If a sync is already in progress, queues exactly one re-run after it completes
@@ -114,6 +139,7 @@ export async function runSync(): Promise<void> {
   const authStore = useAuthStore.getState();
 
   if (!authStore.isAuthenticated) return;
+  if (forcedOffline()) return;
 
   // Recover from a stuck sync (e.g. app was killed mid-sync)
   recoverStuckSync();
@@ -151,11 +177,12 @@ export async function runSync(): Promise<void> {
     let pendingMappings: PushResults = {};
 
     const log: SyncLog = {};
+    const fullPull = await needsFullPull();
     await synchronize({
       database,
       sendCreatedAsUpdated: true,
       pullChanges: async ({ lastPulledAt }) => {
-        return pullChanges(storeId, lastPulledAt ?? null);
+        return pullChanges(storeId, fullPull ? null : lastPulledAt ?? null);
       },
       pushChanges: async ({ changes }) => {
         syncStore.setSyncing('pushing');
@@ -179,6 +206,7 @@ export async function runSync(): Promise<void> {
     // for new records (they arrive as "updated"). Mark all is_local records
     // as synced now that synchronize() completed successfully.
     await markLocalRecordsSynced();
+    if (fullPull) await database.localStorage.set(FULL_PULL_KEY, String(FULL_PULL_SCHEMA));
 
     const timestamp = Math.floor(Date.now() / 1000);
     syncStore.setSyncSuccess(timestamp);

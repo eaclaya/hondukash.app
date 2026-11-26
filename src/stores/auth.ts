@@ -22,6 +22,8 @@ interface AuthState {
   }) => void
   setTenantCode: (code: string) => void
   setStore: (store: StoreInfo) => void
+  /** Permissions as `GET /config` resolves them for the current store. */
+  setPermissions: (permissions: string[]) => void
   clearAuth: () => void
   expireSession: () => void
   loadPersistedAuth: () => Promise<void>
@@ -56,6 +58,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   setStore: (store) => {
     set({ store })
+    get().persistAuth()
+  },
+
+  setPermissions: (permissions) => {
+    const user = get().user
+    if (!user) return
+    const same = user.permissions.length === permissions.length && user.permissions.every((p) => permissions.includes(p))
+    if (same) return
+    set({ user: { ...user, permissions } })
     get().persistAuth()
   },
 

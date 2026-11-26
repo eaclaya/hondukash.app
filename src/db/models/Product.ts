@@ -1,5 +1,6 @@
 import { Model } from '@nozbe/watermelondb'
 import { field, text, children } from '@nozbe/watermelondb/decorators'
+import { parseStringList } from './json'
 
 export default class Product extends Model {
   static table = 'products'
@@ -21,12 +22,17 @@ export default class Product extends Model {
   @field('tax_rate_id') taxRateId!: string | null
   @field('is_active') isActive!: boolean
   @text('images_json') imagesJson!: string | null
+  @text('tags_json') tagsJson!: string | null
   @field('server_created_at') serverCreatedAt!: number | null
   @field('server_updated_at') serverUpdatedAt!: number | null
 
   get images(): Array<{ id: number; url: string; thumb: string }> {
     if (!this.imagesJson) return []
     try { return JSON.parse(this.imagesJson) } catch { return [] }
+  }
+
+  get tags(): string[] {
+    return parseStringList(this.tagsJson)
   }
 
   get thumbUrl(): string | null {

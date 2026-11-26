@@ -1,22 +1,22 @@
 import { useEffect, useCallback } from 'react';
 import { useConfigStore } from '@/stores/config';
 import { useAuthStore } from '@/stores/auth';
-import { getConfig } from '@/api/config';
+import { refreshAppConfig, refreshTokenIfDue } from '@/api/session';
 
 /**
  * Hook to manage app config lifecycle.
  * Fetches config on mount (when authenticated) and provides a manual refresh.
  */
 export function useConfig() {
-  const { config, isLoading, setConfig, loadPersistedConfig, clearConfig } = useConfigStore();
+  const { config, isLoading, loadPersistedConfig, clearConfig } = useConfigStore();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
   const fetchConfig = useCallback(async () => {
     try {
-      const cfg = await getConfig();
-      setConfig(cfg);
+      await refreshAppConfig();
     } catch (error) {}
-  }, [setConfig]);
+    refreshTokenIfDue().catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (isAuthenticated) {

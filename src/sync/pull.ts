@@ -242,6 +242,23 @@ function sanitizeRecord(record: any, table: string): any {
     delete sanitized.tags;
   }
 
+  // Client portfolio reps and tax-rate exemption rules are lists; store them as JSON text.
+  if (table === 'clients' && 'field_rep_ids' in sanitized) {
+    sanitized.field_rep_ids_json = sanitized.field_rep_ids == null ? null : JSON.stringify(sanitized.field_rep_ids)
+    delete sanitized.field_rep_ids
+  }
+  if (table === 'tax_rates' && 'rules' in sanitized) {
+    sanitized.rules_json = sanitized.rules == null ? null
+      : typeof sanitized.rules === 'string' ? sanitized.rules : JSON.stringify(sanitized.rules)
+    delete sanitized.rules
+  }
+
+  // The CAI range a pulled invoice was numbered from.
+  if (table === 'invoices' && 'sequence' in sanitized) {
+    sanitized.sequence_json = sanitized.sequence ? JSON.stringify(sanitized.sequence) : null
+    delete sanitized.sequence
+  }
+
   // Convert applied_rules → applied_rules_json for invoice_items/quote_items
   if ('applied_rules' in sanitized && sanitized.applied_rules !== undefined) {
     sanitized.applied_rules_json = typeof sanitized.applied_rules === 'string' ? sanitized.applied_rules : JSON.stringify(sanitized.applied_rules);
@@ -305,7 +322,7 @@ function sanitizeRecord(record: any, table: string): any {
   }
 
   // Ensure boolean fields are actual booleans (not 0/1)
-  const boolFields = ['is_service', 'is_active', 'is_default', 'is_local'];
+  const boolFields = ['is_service', 'is_active', 'is_default', 'is_local', 'compound', 'credit_allowed', 'is_walk_in', 'is_preselected'];
   for (const field of boolFields) {
     if (field in sanitized) {
       sanitized[field] = Boolean(sanitized[field]);

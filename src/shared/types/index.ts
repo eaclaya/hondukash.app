@@ -12,7 +12,8 @@ export interface StoreInfo {
   id: string
   name: string
   code: string
-  address?: string | null
+  /** The login payload sends the store's address as an object. */
+  address?: Record<string, unknown> | string | null
 }
 
 export interface TenantInfo {
@@ -40,15 +41,18 @@ export interface AppConfigAccounting {
   currency_symbol: string
   tax_rate: number
   tax_inclusive_pricing: boolean
+  /** Stored costs include recoverable purchase tax (checkout contract E §3.2). */
+  recoverable_purchase_tax?: boolean
+  /** The tenant's zone and business date when the config was served. */
+  timezone?: string
+  today?: string
   invoice_pattern: string
   quote_pattern: string
 }
 
 export interface AppConfigFeatures {
-  app_invoices_enabled: boolean
-  app_invoices_roles: string[]
-  app_quotes_enabled: boolean
-  app_quotes_roles: string[]
+  /** Cash management module on for the tenant (registers, cash sessions). */
+  cash_management?: boolean
 }
 
 export interface AppConfigInvoices {
@@ -57,6 +61,32 @@ export interface AppConfigInvoices {
   predefined_discount_rates: number[]
   discount_applies_to: 'listing_price' | 'base_price'
   discount_approval_threshold: number | null
+  discount_display_mode?: string
+  require_open_register?: boolean
+  credit?: AppConfigCredit
+  types?: AppConfigInvoiceType[]
+}
+
+/** `CreditSettings::forFrontend()`: the terms a credit sale may use. */
+export interface AppConfigCredit {
+  terms: number[]
+  default: number | null
+  maxTerm: number | null
+  exactDueDate: boolean
+  requiresAuthorization: boolean
+}
+
+export interface AppConfigInvoiceType {
+  id: string
+  code: string
+  name: string
+  prefix: string | null
+  is_system: boolean
+  uses_sequences: boolean
+  affects_stock: boolean
+  stock_at_creation: boolean
+  account_at_creation: boolean
+  defaults: { price_list_id: string | null; payment_type: 'cash' | 'credit' | null; due_in_days: number | null }
 }
 
 // ── Pricing types ─────────────────────────────────────────
@@ -90,8 +120,6 @@ export interface AppConfigPricing {
   price_lists: Array<{
     id: string
     name: string
-    discount_type: 'percentage' | 'fixed'
-    default_discount: number
     is_default: boolean
     sort_order: number
   }>
@@ -106,7 +134,10 @@ export interface AppConfigClients {
 
 export interface AppConfigSalesman {
   enabled: boolean
-  salesmen: Array<{ id: string; name: string }>
+  type?: 'user'
+  salesmen: Array<{ id: string; name: string; type?: 'user' }>
+  /** The user, when their role sells; null otherwise or when the feature is off. */
+  default_for_current_user?: { id: string; name: string; type?: 'user' } | null
   current_user_is_salesman: boolean
   can_change_salesman: boolean
   restrict_clients_by_salesman: boolean
@@ -122,6 +153,8 @@ export interface AppConfigUser {
 export interface PaymentMethod {
   value: string
   label: string
+  /** The accounts this method may post to (cash → cash accounts, transfer/check/card → bank). */
+  account_ids?: string[]
 }
 
 export interface PaymentAccount {
@@ -131,11 +164,13 @@ export interface PaymentAccount {
   label: string
   is_cash_account: boolean
   is_bank_account: boolean
+  is_register_default?: boolean
 }
 
 export interface AppConfigPayments {
   methods: PaymentMethod[]
   accounts: PaymentAccount[]
+  cash_method?: string
 }
 
 export interface AppConfig {
@@ -164,14 +199,28 @@ export interface PaginatedResponse<T = any> {
   next_cursor: string | null
 }
 
+/**
+ * Why a pushed document was refused. `invalid` and `rejected` will not pass on a retry: the seller
+ * has to change the sale. `register_required` and `server` will (checkout contract E §3.4).
+ */
+export type PushErrorCode = 'invalid' | 'rejected' | 'register_required' | 'server'
+
 export interface PushEntityResult {
   ok: boolean
   id_mappings: Record<string, string | { server_id: string; [key: string]: any }>
   errors?: Array<{
     local_id: string
     index: number
+    /** Absent on client pushes and on older servers. */
+    code?: PushErrorCode
+    retryable?: boolean
+    action?: string
     errors: Record<string, any>
   }>
+  /** Cash placed off the seller's register (`late_for_register`, `foreign_register`, …). */
+  warnings?: Array<{ local_id: string; index: number; code: string; message: string }>
+  /** Client pushes only: a client created pending approval cannot be sold to yet. */
+  approval_statuses?: Record<string, string>
 }
 
 export interface PushResponse {

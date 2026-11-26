@@ -1,0 +1,935 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mobile Parity Tests</title>
+<style>
+:root {
+  --bg: #f6f5f2; --surface: #ffffff; --surface-2: #f0eee9; --text: #1d1c1a; --muted: #6b6760;
+  --border: #e2dfd8; --accent: #2c5fa8; --pass: #1f7a4a; --pass-bg: #e3f3ea; --fail: #b3261e;
+  --fail-bg: #fbe7e5; --na: #6b6760; --na-bg: #ecebe7; --gap: #8a5a00; --gap-bg: #fdf1d8;
+  --code-bg: #efece6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #161615; --surface: #1f1f1d; --surface-2: #272724; --text: #ecebe7; --muted: #a19d95;
+    --border: #34332f; --accent: #7aa7e8; --pass: #6fcf97; --pass-bg: #18301f; --fail: #f2847b;
+    --fail-bg: #3a1c19; --na: #a19d95; --na-bg: #2a2a27; --gap: #f0c060; --gap-bg: #352a12;
+    --code-bg: #2a2926;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #161615; --surface: #1f1f1d; --surface-2: #272724; --text: #ecebe7; --muted: #a19d95;
+  --border: #34332f; --accent: #7aa7e8; --pass: #6fcf97; --pass-bg: #18301f; --fail: #f2847b;
+  --fail-bg: #3a1c19; --na: #a19d95; --na-bg: #2a2a27; --gap: #f0c060; --gap-bg: #352a12;
+  --code-bg: #2a2926;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 920px; margin: 0 auto; padding: 24px 16px 80px; }
+h1 { font-size: 26px; margin: 0 0 4px; }
+h2 { font-size: 20px; margin: 0; }
+h3 { font-size: 16px; margin: 0; }
+p { margin: 6px 0; }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: 13px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+pre { background: var(--code-bg); padding: 10px 12px; border-radius: 6px; overflow-x: auto; font-size: 13px; }
+.sub { color: var(--muted); font-size: 13px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin: 14px 0; }
+.toolbar { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 10px 0;
+  border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.stats { display: flex; flex-wrap: wrap; gap: 10px; font-size: 13px; margin-right: auto; }
+.stats b { font-variant-numeric: tabular-nums; }
+.bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; display: flex; width: 100%; margin-top: 6px; }
+.bar span { display: block; height: 100%; }
+button, select { font: inherit; font-size: 13px; color: var(--text); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.part { margin-top: 34px; }
+.part-head { display: flex; gap: 10px; align-items: baseline; }
+.part-letter { font-weight: 700; color: var(--accent); font-size: 20px; }
+.part-intro { color: var(--muted); margin: 6px 0 4px; }
+.part-count { font-size: 12px; color: var(--muted); margin-left: auto; white-space: nowrap; }
+.case { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--border);
+  border-radius: 8px; padding: 12px 14px; margin: 10px 0; }
+.case.pass { border-left-color: var(--pass); }
+.case.fail { border-left-color: var(--fail); }
+.case.na { border-left-color: var(--na); opacity: .8; }
+.case-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.cid { font-family: ui-monospace, Menlo, monospace; font-weight: 700; font-size: 13px; }
+.tag { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+  border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; }
+.tag.gap { color: var(--gap); background: var(--gap-bg); border-color: transparent; }
+.why { color: var(--muted); font-size: 14px; margin: 4px 0 6px; }
+.block { margin: 6px 0; }
+.label { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
+.block ul, .block ol { margin: 2px 0; padding-left: 20px; }
+.expect { background: var(--surface-2); border-radius: 6px; padding: 8px 10px; margin-top: 8px; }
+.gapnote { background: var(--gap-bg); color: var(--text); border-radius: 6px; padding: 6px 10px; margin-top: 8px; font-size: 14px; }
+.controls { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
+.controls button.st-pass.on { background: var(--pass); border-color: var(--pass); }
+.controls button.st-fail.on { background: var(--fail); border-color: var(--fail); }
+.controls button.st-na.on { background: var(--na); border-color: var(--na); }
+textarea { width: 100%; font: inherit; font-size: 13px; color: var(--text); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; margin-top: 8px; min-height: 36px; resize: vertical; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; border-bottom: 1px solid var(--border); padding: 6px 8px; vertical-align: top; }
+.tablewrap { overflow-x: auto; }
+.hidden { display: none !important; }
+ol.setup li { margin: 6px 0; }
+@media print { .toolbar, .controls button { display: none; } textarea { border: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Mobile / Web Parity Tests</h1>
+  <p class="sub">HonduKash mobile app · branch <code>feat/checkout-parity</code> (Phases 0–5) · web <code>docs/checkout-contract.md</code></p>
+
+  <div class="card">
+    <p>The app prices a sale on the phone and the server stores what it is given; the push does not re-price a line.
+    So a difference between the app and the web is not a display bug — it is the wrong number in the tenant's books.
+    Every case below changes one thing on the web as an admin, makes the same sale twice (once in the browser, once in
+    the app) and asks whether the two agree to the cent, or refuse for the same reason.</p>
+    <p>Each case is marked <b>pass</b>, <b>fail</b> or <b>n/a</b>, with a note. Results are kept in this browser only;
+    use <b>Export</b> to save or share them.</p>
+  </div>
+
+  <div class="toolbar">
+    <div style="flex:1 1 100%">
+      <div class="stats" id="stats"></div>
+      <div class="bar" id="bar"></div>
+    </div>
+    <select id="filter" aria-label="Filter cases">
+      <option value="all">All cases</option>
+      <option value="untested">Untested</option>
+      <option value="fail">Failed</option>
+      <option value="pass">Passed</option>
+      <option value="na">N/A</option>
+      <option value="gap">Known gaps</option>
+    </select>
+    <select id="jump" aria-label="Jump to part"><option value="">Jump to part…</option></select>
+    <button id="export">Export Markdown</button>
+    <button id="exportJson">Export JSON</button>
+    <button id="importJson">Import JSON</button>
+    <button id="reset">Reset</button>
+    <input type="file" id="importFile" accept="application/json" class="hidden">
+  </div>
+
+  <section class="part" id="before">
+    <div class="part-head"><span class="part-letter">0</span><h2>Before you start</h2></div>
+    <div class="card">
+      <ol class="setup">
+        <li><b>Use a test tenant, never real data.</b> These cases rewrite pricing and cash settings. On the web repo:
+          <pre>php artisan tenant:seed-demo --fresh --password=hondukash</pre>
+          Then build the web frontend (<code>npm run build</code> or leave <code>npm run dev</code> running) so the web form is current.</li>
+        <li><b>Actors.</b>
+          <div class="tablewrap"><table>
+            <tr><th>Who</th><th>Role</th><th>Used for</th></tr>
+            <tr><td>A — admin</td><td>Superadmin</td><td>every configuration change, on the web</td></tr>
+            <tr><td>V — seller</td><td>Vendedor</td><td>the web half and the app half of each sale</td></tr>
+            <tr><td>C — cashier</td><td>Cajero (create it as A)</td><td>Parts M and N: on a drawer's authorised list</td></tr>
+          </table></div></li>
+        <li><b>Run the app.</b> In this repo: <code>npx expo start --dev-client</code>, open the dev build in the simulator or on a
+          phone, sign in by QR or tenant select against the test tenant, and choose the store.</li>
+        <li><b>The re-sync rule.</b> The app keeps config, catalogue, price lists, rules and tax rates on the phone (WatermelonDB).
+          Nothing changed on the web reaches it until it syncs. Run every case in this order:
+          <p><b>change as A → sell on the web as V → Ajustes → Sincronizar in the app → sell the same thing in the app.</b></p>
+          Permissions and config are re-read per store on each sync (<code>GET /api/v1/config?store_id=</code>). If a case
+          does not behave, try <b>Re-Sync Completa</b>, then sign out and in, before recording a failure — and note which one fixed it.</li>
+        <li><b>Where to read the app's figures.</b> The review step of <i>Nueva factura</i> (line detail and totals), then the saved
+          invoice's detail screen, then the same invoice on the web at <code>/invoices/{id}</code> after the push.
+          A pass is agreement in all three places.</li>
+        <li><b>Write both numbers.</b> "web 2450.00 / app 2449.99" is a finding; "rounding is off" is not. The web's figure is the
+          server's own calculation, so it is usually the right one.</li>
+        <li><b>Automated cover.</b> <code>npm test</code> replays the 120 scenarios of <code>parity_scenarios.json</code> against the
+          app's engine. Run it first: if it fails, a manual pricing case will too.</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h3>Known gaps (expected to fail or not apply)</h3>
+      <p class="sub">Cases tagged <span class="tag gap">known gap</span> test something the app does not do yet. Run them anyway: record what happens, so the gap is measured.</p>
+      <ul>
+        <li>Partial payments and split tenders at the counter (a sale is paid in full or left unpaid). Desktop D6; the
+          2026-11-26 replay rang smd <code>0001-0002-00001000</code> paid in full where the web left it <code>partial</code>.</li>
+        <li>A seller who holds <code>invoices:add_payment</code> cannot save a cash invoice unpaid: the confirm step always
+          collects. Only a seller without the right saves one owing. Desktop D8; the replay rang demo <code>FA-2026-0004</code> collected.</li>
+        <li>An inherited or document-level price list is stored on the invoice, never on its lines; the web stamps it on every
+          line and leaves the invoice's null. Money is identical; a report on <code>invoice_items.price_list_id</code> reads these
+          sales as priced from no list. Desktop P12; replay: lael <code>FA-2026-0008…0012</code>, smd <code>0001-0002-00001001</code>.</li>
+        <li>A line's <code>base_unit_price</code> is stored as the priced unit (after the list or the typed price), where the web
+          stores the catalogue price before it. App only (the desktop matches the web); replay: every line priced by a list or typed.</li>
+        <li>Push <code>warnings</code> (cash held for review) and the <code>payment</code>/<code>register</code> result are logged, not shown.</li>
+        <li><code>accounting.recoverable_purchase_tax</code> is not read; the engine always nets recoverable tax out of cost.</li>
+        <li><code>credit.exactDueDate</code>: only the listed terms are offered, never a free date.</li>
+        <li>Client quick-create still shows salesman and price-list fields (the server drops them).</li>
+        <li>Rule <code>store_ids</code> / <code>payment_types</code> conditions are ignored (the desktop ignores them too).</li>
+      </ul>
+    </div>
+  </section>
+
+  <div id="parts"></div>
+</main>
+
+<script>
+/* Case format: [id, tag, title, why, setup[], steps[], expect, gapNote?] */
+const PARTS = [
+{ key: 'A', title: 'Configuration and access', intro: 'Prove the setting you changed is the one the app reads. Each is one key in GET /api/v1/config.', cases: [
+ ['A1','access','Selling needs only invoices:create','Decision 5: app_invoices_enabled / app_quotes_enabled are gone; the app must not gate on them.',
+  ['V holds <code>invoices:create</code> and <code>quotes:create</code>. The tenant has no app switches.'],
+  ['Sync the app. Open Facturas → Nueva factura, then Cotizaciones → nueva.'],
+  'Both create screens open. Remove <code>invoices:create</code> from V, sync: the invoice create action is gone, quotes still work.'],
+ ['A2','access','Config and permissions are read per store','The app asks for the config of the store it sells in, and its permissions replace the login\'s.',
+  ['V belongs to two stores with different roles (e.g. Vendedor in one, Cajero in the other).'],
+  ['Sign in to store 1, note what V can do. Switch to store 2, sync.'],
+  'The app follows the second store\'s permissions after the sync, without a sign-out.'],
+ ['A3','config','A permission removed while signed in','Permissions are refreshed from config.user on each sync.',
+  ['App signed in and idle.'],
+  ['As A, remove <code>invoices:apply_discount</code> from V. Sell in the app without syncing, then sync, then sell again.'],
+  'Before the sync the discount control is still there; after it, it is gone. No sign-out needed.'],
+ ['A4','config','Tax-inclusive pricing, on and off','The one setting that changes every figure.',
+  ['<code>/settings/accounting</code> → tax-inclusive on. One product at 15%, shelf L 350.00.'],
+  ['Web: invoice 7 × 350.00. App: sync, same sale.','Turn the setting off, re-sync, repeat both.'],
+  'Inclusive: subtotal <b>2130.43</b>, tax <b>319.57</b>, total <b>2450.00</b> on both (contract Example 4). Exclusive: subtotal 2450.00, tax 367.50, total 2817.50 on both.'],
+ ['A5','config','Discounts switched off','invoices.discount_enabled reaches the app\'s UI.',
+  ['<code>/settings/modules/invoices</code> → discounts off.'],
+  ['Open a line\'s discount on the web, then in the app after a sync.'],
+  'No manual discount control on either side; a line with a rule discount still shows the rule by name. Turn it on: the control returns on both.'],
+ ['A6','config','Discount type: percentage vs fixed','The unit a typed discount is read in is tenant-wide.',
+  ['<code>invoices.discount_type</code> = percentage, then fixed.'],
+  ['Type 10 as the line discount on both sides, in each mode.'],
+  'Percentage: 10% off on both. Fixed: L 10.00 off on both — under tax-inclusive, L 10.00 off the gross (converted to net before applying).'],
+ ['A7','config','Predefined rates and the approval threshold','predefined_discount_rates and discount_approval_threshold gate the same chips.',
+  ['Rates [5, 10, 15, 20, 25], threshold 15. V lacks <code>invoices:apply_deep_discount</code>.'],
+  ['Open the discount control on the web, then in the app.'],
+  'Only 5, 10 and 15 offered on both. Grant deep discount, re-sync: all five on both.'],
+ ['A8','config','Price-list layers on and off','pricing.invoice_layer_enabled / line_item_layer_enabled show the same pickers.',
+  ['<code>/settings/price-lists</code> → each layer off, then on.'],
+  ['Web form and app, in all four combinations.'],
+  'Both off: no pickers, price from the client\'s list. Each layer on: the matching picker appears on both, same active lists, same order.'],
+ ['A9','config','Business date comes from the tenant','accounting.today / timezone, not the phone\'s clock or UTC.',
+  ['Set the phone\'s time zone to UTC (or sell after 18:00 Tegucigalpa time).'],
+  ['Make a credit sale with a 30-day term in the app after 18:00 local, push it.'],
+  'Issue date is the tenant\'s today; due date is exactly 30 days later; the push is not refused with <code>credit_days_invalid</code>.'],
+ ['A10','config','A setting changed with the app already open','How long the app sells under yesterday\'s config.',
+  ['App signed in and idle.'],
+  ['As A, change <code>discount_type</code>. Sell in the app without syncing; sync; sell again.'],
+  'Old behaviour until the sync, new behaviour after. Note anything that needs a sign-out.'],
+]},
+{ key: 'B', title: 'Which price wins', intro: 'Line price list, then document list, then the client\'s, then the default list, then the store price, then the base price. "Detalle" skips the lists.', cases: [
+ ['B1','price','Base price, nothing else configured','The floor case. If this differs, stop and fix it first.',
+  ['No default list, no store price, client without a list.'],
+  ['Sell 1 unit on both sides.'],
+  'The base price on both, to the cent.'],
+ ['B2','price','A store price on the product','product_store.price applies only when no list matched.',
+  ['Give the product a store price different from its base price. No lists.'],
+  ['Sell on both sides.'],
+  'The store price on both.'],
+ ['B3','price','The default list beats the store price','Layer order is easy to get backwards.',
+  ['Keep B2\'s store price. Activate a default list with a row for the product.'],
+  ['Sell on both sides.'],
+  'The default list\'s price on both.'],
+ ['B4','price','The client\'s list beats the default','',
+  ['A second active list, assigned to the client.'],
+  ['Sell to that client on both sides.'],
+  'The client\'s list price on both.'],
+ ['B5','price','A list with no row for this product','A list that does not price a product must fall through, not apply its default discount or zero.',
+  ['The client\'s list prices product X, not product Y.'],
+  ['Sell X and Y to that client on both sides.'],
+  'X at the list price; Y at the next layer\'s price (default list, store or base) on both.'],
+ ['B6','price','A store-specific row inside a list','The store\'s row wins over the global row.',
+  ['One list with a global row and a store row at a different price.'],
+  ['Sell on both sides.'],
+  'The store row\'s price on both.'],
+ ['B7','price','An inactive price list','',
+  ['Deactivate the client\'s list, keep it assigned.'],
+  ['Sync, sell on both sides.'],
+  'The list is ignored on both; the next layer prices the line.'],
+ ['B8','price','A list chosen for the whole document','Document layer overrides the client\'s list.',
+  ['Document layer on (A8). Client has a list.'],
+  ['Pick another list for the document on both sides.'],
+  'Every line at the chosen list on both; the invoice records that <code>price_list_id</code>.'],
+ ['B9','price','"Detalle" at the document level','Choosing no list must skip the client\'s list too.',
+  ['Client with a list.'],
+  ['Choose "Detalle" for the document on both sides.'],
+  'Store or base price on both, not the client\'s list.'],
+ ['B10','price','A list on one line only, and "Detalle" on a line','Line layer is the highest priority.',
+  ['Line layer on (A8).'],
+  ['Give one line its own list, and another line "Detalle", on both sides.'],
+  'Same prices on both. The app pushes <code>__none__</code> for the "Detalle" line, like the web.'],
+ ['B11','price','Four decimals in a unit price','Prices keep 4 decimals; only line money settles to cents.',
+  ['Price a product at 12.3456.'],
+  ['Sell 7 on both sides.'],
+  'Line subtotal 86.42 on both, not 86.40 or 86.45.'],
+ ['B12','price','A price changed after the app synced','A stale catalogue is stored as is: the push does not re-price.',
+  ['App synced.'],
+  ['Change the product\'s price on the web. Sell in the app without syncing, push.'],
+  'The app\'s sale lands at the old price and stays there. Note it — expected behaviour, but it should be known.'],
+]},
+{ key: 'C', title: 'Pricing rules', intro: 'Highest priority first, ties by id. A non-stackable rule that bites ends the chain; stackable ones compound. Rules show by name in the app\'s line detail.', cases: [
+ ['C1','rule','A percentage discount on a client tag','',
+  ['Tag a client <code>mayorista</code>. Rule: discount_percent 10, condition client.tags contains mayorista.'],
+  ['Sync. Sell to that client on both sides, and to an untagged one.'],
+  '10% off on both for the tagged client, nothing for the other. The app shows the rule\'s name, not a manual chip.'],
+ ['C2','rule','A fixed rule under tax-inclusive pricing','A fixed rule is typed gross and netted before applying.',
+  ['Tax-inclusive on. Rule: discount_fixed 10 on a 15% product, shelf 580.00.'],
+  ['Sell 1 on both sides.'],
+  'Line total <b>570.00</b>, subtotal 495.65, tax 74.35 on both.'],
+ ['C3','rule','A special price','special_price replaces the price and records no discount.',
+  ['Rule: special_price 99.00 on a product tag, non-stackable.'],
+  ['Sell on both sides.'],
+  'Unit price 99.00, discount 0.00 on both.'],
+ ['C4','rule','A quantity threshold, and changing quantity','Volume rules re-run on every quantity change.',
+  ['Rule: 15% off when quantity &gt;= 10.'],
+  ['Add 9 in the app, then raise it to 10, then lower to 9. Same on the web.'],
+  'No discount at 9, 15% at 10, gone again at 9, on both.'],
+ ['C5','rule','Volume counted across repeated lines','sku_total_quantity sums the same SKU over lines.',
+  ['Rule: 15% off when sku_total_quantity &gt;= 10.'],
+  ['Add the product twice, 6 + 4, on both sides.'],
+  'Both lines discounted on both.'],
+ ['C6','rule','Product tag and category conditions','Product tags are synced (schema v9).',
+  ['Rule 1 on product.tags contains oferta; Rule 2 on product.category equals a category.'],
+  ['Sync (a full pull after the upgrade fills tags). Sell matching and non-matching products.'],
+  'Same lines discounted on both.'],
+ ['C7','rule','A condition on the document subtotal','invoice.subtotal is built from the cart before rules run.',
+  ['Rule: 5% when invoice.subtotal &gt;= 1000.'],
+  ['Build a cart just under, then just over, 1000 on both sides.'],
+  'Applies at the same point on both.'],
+ ['C8','rule','Two non-stackable rules compete','',
+  ['Rule H: 20%, priority 100, non-stackable. Rule L: 10%, priority 50, non-stackable. Both match.'],
+  ['Sell on both sides.'],
+  'Only H (20%) on both.'],
+ ['C9','rule','Two stackable rules compound','10% then 10% is 19%, not 20%.',
+  ['Two stackable 10% rules, priorities 100 and 50. Price 100.00, no tax.'],
+  ['Sell 1 on both sides.'],
+  'Line at <b>81.00</b> on both.'],
+ ['C10','rule','A non-stackable rule below a stackable one','',
+  ['Stackable 10% at priority 100, non-stackable 15% at 50.'],
+  ['Sell on both sides.'],
+  'Same result on both (the non-stackable applies on top and ends the chain).'],
+ ['C11','rule','Special price with a stackable discount after it','',
+  ['Stackable special_price 80.00 at 100, stackable 10% at 50.'],
+  ['Sell on both sides.'],
+  'Unit 80.00, then 10% off: 72.00 on both.'],
+ ['C12','rule','The validity window, on the tenant\'s calendar','The server treats valid_to as 00:00 of that day, so a rule never runs on its last day (fixture C13).',
+  ['Rule valid from tomorrow; one that ended yesterday; one valid today only (from = to = today).'],
+  ['Sell on both sides.'],
+  'None of the three applies on either side. If the web applies the "today only" rule, the server was fixed and the app must follow.'],
+ ['C13','rule','A deactivated rule','',
+  ['A matching active rule.'],
+  ['Deactivate it. Sell in the app before syncing, then after.'],
+  'Before the sync the app still applies it; after the sync it is gone, like the web.'],
+ ['C14','rule','A rule on top of a price list','Rules apply to the price the layers resolved.',
+  ['Client list prices the product at 90.00 (base 100.00), plus a matching 10% rule.'],
+  ['Sell on both sides.'],
+  '81.00 on both.'],
+ ['C15','rule','An any group with mixed operators','The condition tree: nesting, in, not_contains, &gt;=.',
+  ['One rule: all of [quantity &gt;= 3, any of [client.type in (company), product.tags not_contains outlet]].'],
+  ['Try combinations that should and should not match, on both sides.'],
+  'Same lines match on both.'],
+ ['C16','rule','Client type and tax-rate exemption conditions','Client type and tax-rate rules are synced (schema v9).',
+  ['A rule on client.type = company.'],
+  ['Sell to a company and an individual on both sides.'],
+  'Applied only to the company on both.'],
+ ['C17','gap','Rule limited to a store or payment type','store_ids / payment_types are not evaluated on the device.',
+  ['Rule limited to another store, or to credit sales only.'],
+  ['Sell a cash sale in this store on both sides.'],
+  'Web: no discount. App: record what happens.', 'Known gap: the app (and desktop) ignore these conditions, so the app may discount where the web does not.'],
+]},
+{ key: 'D', title: 'Discounts typed by the seller', intro: 'The typed discount sits on top of what the rules left; the threshold counts the whole line discount, rules included (decision 4).', cases: [
+ ['D1','discount','A typed percentage, quantity 3','Decision 6: a typed percentage keeps 4 decimals, like a rule.',
+  ['Tax-inclusive, 15%, shelf 580.00. Discount type percentage.'],
+  ['Sell 3 with a typed 10% on both sides.'],
+  'Discount 151.30, subtotal <b>1361.74</b>, tax <b>204.26</b>, total <b>1566.00</b> on both (Example 1b).'],
+ ['D2','discount','A typed fixed amount under tax-inclusive','The customer pays exactly shelf − typed.',
+  ['Tax-inclusive, 15%, shelf 580.00. Discount type fixed.'],
+  ['Sell 1 with L 10 typed on both sides.'],
+  'Total <b>570.00</b>, subtotal 495.65, tax 74.35 on both (Example 1). In the app: L 350 × 3 with L 10 off → 1040.00.'],
+ ['D3','discount','A rule discount and a typed one on the same line','',
+  ['A matching 10% rule.'],
+  ['Add a typed 10% on top, on both sides.'],
+  'Both show in the line detail (rule by name, typed apart) and the totals agree. The push sends both in <code>applied_rules</code>.'],
+ ['D4','discount','A discount larger than the line','',
+  ['Fixed discount type.'],
+  ['Type a discount worth more than the line gross on both sides.'],
+  'Capped at the gross on both — no negative line, no negative total.'],
+ ['D5','discount','discount_applies_to = base_price','A line priced by a list or rule may not be discounted by hand.',
+  ['<code>invoices.discount_applies_to</code> = base_price. One line priced by a list, one at base price.'],
+  ['Try to discount both lines on both sides.'],
+  'Only the base-price line takes a typed discount, on both.'],
+ ['D6','discount','A seller without invoices:apply_discount','Decision 3: the app hides the control; the push would refuse.',
+  ['Remove <code>invoices:apply_discount</code> from V. Sync.'],
+  ['Look for the discount control in the app.'],
+  'No manual discount in the app. Rule discounts still apply.'],
+ ['D7','discount','A rule alone puts the line over the threshold','The threshold counts rule discounts too, so a line can be refused with nothing typed.',
+  ['Threshold 15. A 20% rule matches. V lacks deep discount.'],
+  ['Try to complete the sale in the app.'],
+  'The app refuses the line before saving, with the reason, instead of letting the push come back <code>invalid</code>. The web refuses too.'],
+ ['D8','discount','Typed ceiling counts the rule already on the line','',
+  ['Threshold 15, a 10% rule matches, V lacks deep discount.'],
+  ['Try to type 10% more in the app.'],
+  'The app allows at most 5% more (15 − 10), the same ceiling the web enforces.'],
+ ['D9','discount','Deep discount lifts the threshold','',
+  ['Grant <code>invoices:apply_deep_discount</code>. Sync.'],
+  ['Repeat D7 and D8.'],
+  'Both sales go through on both sides, and the push is accepted.'],
+]},
+{ key: 'E', title: 'Tax', intro: 'The server recomputes tax on push (decision 1), so the app\'s tax only has to match for what the customer sees and pays.', cases: [
+ ['E1','tax','The rounding cases that already broke','Half away from zero on the settled subtotal.',
+  ['Tax-exclusive. Products A 15% at 91.30, B 18% at 45.555, C exempt at 20.00.'],
+  ['Sell 1 A, 3 B, 1 C on both sides.'],
+  'Subtotal <b>247.97</b>, tax <b>38.30</b>, total <b>286.27</b> on both; B\'s subtotal is 136.67 and its tax 24.60 (Example 3).'],
+ ['E2','tax','A product with no tax rate','The only way to sell to an exempt client.',
+  ['Product without a rate, base 100.00; non-stackable 5% rule.'],
+  ['Sell 2 on both sides.'],
+  'Subtotal 190.00, tax 0.00, total 190.00 on both (Example 2); the web lists it under exempt.'],
+ ['E3','tax','The catalogue\'s three rates','',
+  ['Products at 15%, 5.2% and 18%.'],
+  ['Three lines, quantity 3 each, on both sides.'],
+  'Identical tax per line and per document. 5.2% is the one that shows rounding drift.'],
+ ['E4','tax','A fixed-amount tax rate','fixed_amount is per unit, not a percentage.',
+  ['A rate of 2.50 fixed_amount on one product.'],
+  ['Sell 4 on both sides.'],
+  'Tax 10.00 on both (not 2.5% of the line).'],
+ ['E5','tax','A compound rate','',
+  ['A rate with compound on, on one product.'],
+  ['Sell on both sides.'],
+  'Same tax on both.'],
+ ['E6','tax','Exemptions on the rate','customer_type, product_category, amount_threshold rules on the tax rate.',
+  ['A rate exempting company clients (or a category, or below an amount).'],
+  ['Sell matching and non-matching cases on both sides.'],
+  'Same lines exempt on both.'],
+ ['E7','tax','A rate changed after the app synced','',
+  ['App synced. Move the product from 15% to 18% on the web.'],
+  ['Sell in the app before syncing, push. Then sync and sell again.'],
+  'Record what the app showed and what the web stored. The server recomputes tax from the product, so the stored invoice uses the new rate; the receipt the customer saw used the old one.'],
+]},
+{ key: 'F', title: 'Cost floor', intro: 'Without invoices:sell_below_cost a line cannot go below the store\'s cost, net of recoverable tax.', cases: [
+ ['F1','cost','The cap fires at all','',
+  ['Product: base 100.00, cost 40.00, no store cost, no tax. V lacks <code>invoices:sell_below_cost</code>.'],
+  ['Type 70% off on both sides.'],
+  'Line stops at 40.00 on both (discount capped at 60.00).'],
+ ['F2','cost','A store cost different from the base cost','The floor is the store\'s cost.',
+  ['Same product, store cost 70.00, base cost 40.00.'],
+  ['Repeat F1.'],
+  'Line stops at 70.00 on both.'],
+ ['F3','cost','A taxed product, gross vs net cost','Costs are stored with tax; the floor compares net with net.',
+  ['15% product, store cost 115.00 (100.00 net).'],
+  ['Discount until the floor on both sides.'],
+  'Both stop at a net price of 100.00.'],
+ ['F4','cost','The permission waives the cap','',
+  ['Grant <code>invoices:sell_below_cost</code>. Sync.'],
+  ['Repeat F1.'],
+  'Both sides let the line go under cost.'],
+ ['F5','gap','recoverable_purchase_tax off','',
+  ['<code>accounting.recoverable_purchase_tax</code> = false.'],
+  ['Repeat F3.'],
+  'Web: floor at the gross cost. App: record.', 'Known gap: the app always nets tax out of cost, so its floor is lower than the web\'s here.'],
+]},
+{ key: 'G', title: 'Typed prices', intro: 'With invoices:edit_price the seller can type a unit price; it skips rules and lists and is stored net, rounded up.', cases: [
+ ['G1','price','Typing a price','',
+  ['V holds <code>invoices:edit_price</code>. Tax-inclusive, 15%.'],
+  ['Type L 120 as the price on both sides.'],
+  'Stored net <b>104.35</b> (104.3479), line total 120.00 on both. No rule applies to that line.'],
+ ['G2','price','Without the permission','',
+  ['Remove <code>invoices:edit_price</code>. Sync.'],
+  ['Look for the price edit in the app.'],
+  'The price is read-only in the app.'],
+ ['G3','price','A typed price below cost','',
+  ['V lacks <code>invoices:sell_below_cost</code>.'],
+  ['Type a price under cost on both sides.'],
+  'Refused on both, with the reason in the app.'],
+ ['G4','price','Quotes use their own permission','quotes:edit_price, not invoices:edit_price.',
+  ['V holds only one of the two.'],
+  ['Try to type a price on an invoice and on a quote in the app.'],
+  'Only the document type V holds the permission for allows it.'],
+ ['G5','price','Typed price survives editing the draft','',
+  ['A local (unsynced) sale with a typed price.'],
+  ['Open it, edit something else, save.'],
+  'The typed price, sale type and typed client name are kept.'],
+]},
+{ key: 'H', title: 'Clients and credit', intro: 'Credit rules run on the server at push and refuse as rejected (decision 2), so the app checks them first.', cases: [
+ ['H1','client','The preselected client starts each sale','',
+  ['A client marked preselected (e.g. Consumidor Final).'],
+  ['Start a new sale on both sides.'],
+  'That client is already chosen on both.'],
+ ['H2','client','A walk-in client takes a typed name','client_name, cash only.',
+  ['A walk-in client.'],
+  ['Type a name on a cash sale; then try credit with it.'],
+  'The typed name is on the web invoice; credit is blocked on both.'],
+ ['H3','client','Inactive clients are not offered','',
+  ['Deactivate a client. Sync.'],
+  ['Search for them in the app\'s client picker.'],
+  'Not listed, like the web.'],
+ ['H4','client','A seller restricted to their own clients','',
+  ['salesman_assignment_enabled + salesman_restrict_invoicing on. Two clients assigned to V.'],
+  ['Search clients as V on both sides after a full sync.'],
+  'The same two clients on both.'],
+ ['H5','client','A client created in the app, offline','client_uuid makes the client push safe to retry.',
+  ['App offline.'],
+  ['Create a client, invoice them, reconnect, sync. Force a second sync.'],
+  'One client on the web, not two; the invoice points at it. A portfolio-limited V becomes its salesman (decision 8).'],
+ ['H6','client','A client created pending approval','A pending client\'s sales are held until approved.',
+  ['Client approval on for the tenant.'],
+  ['Create a client in the app, invoice them, sync. Approve on the web, sync again.'],
+  'The sale stays on the phone (held) after the first sync, and goes up after approval.'],
+ ['H7','gap','Quick-create hides salesman and price list','The server drops them on a device push.',
+  [],
+  ['Open client create in the app.'],
+  'Record whether the fields show.', 'Known gap: they still show; whatever is chosen is ignored by the server.'],
+ ['H8','credit','Terms come from the tenant','',
+  ['<code>credit.terms</code> [15, 30, 60], default 30.'],
+  ['Choose credit on both sides.'],
+  'The same three term chips, 30 preselected, on both.'],
+ ['H9','credit','Without invoices:set_payment_type','',
+  ['Remove it. Sync.'],
+  ['Open the review step in the app.'],
+  'No credit option; sales are cash only.'],
+ ['H10','credit','Without invoices:set_credit_days','',
+  ['V can set payment type but not credit days.'],
+  ['Choose credit in the app.'],
+  'Only the default term is offered.'],
+ ['H11','credit','Switching back to cash clears the due date','',
+  [],
+  ['Choose credit 30 days, then cash, save, push.'],
+  'The web invoice has no due date.'],
+ ['H12','credit','Credit authorization required','',
+  ['<code>credit.requiresAuthorization</code> on; client with <code>credit_allowed</code> off.'],
+  ['Try credit for that client on both sides.'],
+  'Credit greyed out in the app with the reason; refused on the web. Turn credit_allowed on, sync: allowed.'],
+ ['H13','credit','Phone and address needed for credit','',
+  ['A client without phone or without address.'],
+  ['Try credit on both sides.'],
+  'Blocked on both, with the reason in the app.'],
+ ['H14','credit','Credit limit null, 0 or negative','All three mean unlimited.',
+  ['Three clients: limit empty, 0, −1.'],
+  ['Sell a large credit sale to each on both sides.'],
+  'All accepted on both.'],
+ ['H15','credit','Over the credit limit','',
+  ['Client limit 1000.00, balance 800.00.'],
+  ['Credit sale of 250.00 on both sides; then 200.00.'],
+  '250 refused on both (available 200.00), 200 accepted. The app blocks before saving instead of a parked <code>rejected</code> push.'],
+ ['H16','gap','Exact due date','credit.exactDueDate allows a free date up to maxTerm.',
+  ['exactDueDate on, maxTerm 45.'],
+  ['Try to pick a date of 37 days on both sides.'],
+  'Web allows it. App: record.', 'Known gap: the app only offers the listed terms.'],
+]},
+{ key: 'I', title: 'Salesman', intro: 'Always salesman_type user for new sales.', cases: [
+ ['I1','salesman','Salesman feature off','',
+  ['salesman.enabled off.'],
+  ['Start a sale on both sides.'],
+  'No salesman picker on either side.'],
+ ['I2','salesman','Defaults to the current user','default_for_current_user.',
+  ['Feature on; Vendedor sells.'],
+  ['Start a sale as V on both sides, to a client with no salesman.'],
+  'V preselected on both, same candidate list.'],
+ ['I3','salesman','Follows the client\'s salesman','Only when that salesman is in salesmen[].',
+  ['Client assigned to another seller S.'],
+  ['Pick that client on both sides.'],
+  'S preselected on both. If S is not a selling user, V is used instead.'],
+ ['I4','salesman','Without invoices:change_salesman','',
+  ['Remove it from V. Sync.'],
+  ['Sell to a client whose salesman is S, on both sides.'],
+  'The picker is read-only on both and the sale is credited to V. This decides commissions.'],
+]},
+{ key: 'J', title: 'Sale types', intro: 'From config.invoices.types; shown as chips only when there is more than one.', cases: [
+ ['J1','type','Only one type','',
+  ['Tenant with only the system type.'],
+  ['Open the review step in the app.'],
+  'No type chips.'],
+ ['J2','type','A type\'s defaults','A type sets price list, payment type and due days.',
+  ['A second type with defaults: price list P, credit, 30 days.'],
+  ['Pick it on both sides.'],
+  'Same list, credit and 30 days on both; the web invoice has that <code>invoice_type_id</code>.'],
+ ['J3','type','A custom type needs its own create permission','',
+  ['V lacks <code>documents.&lt;code&gt;:create</code> for the custom type.'],
+  ['Sell with that type in the app, push.'],
+  'Record: the push refuses as <code>rejected</code> (parked with a message), or the app hides the type.'],
+ ['J4','type','A type that takes no stock','',
+  ['A type with affects_stock off.'],
+  ['Sell more than on hand with it.'],
+  'Accepted on both; no stock check.'],
+]},
+{ key: 'K', title: 'Stock', intro: 'For types with stock_at_creation: Σ quantity per product ≤ on hand − reserved, across the cart. Quotes never check.', cases: [
+ ['K1','stock','On hand minus reserved','',
+  ['Product with 10 on hand, 3 reserved.'],
+  ['Sell 8 on both sides, then 7.'],
+  '8 refused on both, 7 accepted.'],
+ ['K2','stock','Counted across lines','',
+  ['Same product, 7 available.'],
+  ['Two lines, 4 + 4.'],
+  'Refused on both.'],
+ ['K3','stock','Quotes do not check stock','',
+  [],
+  ['Quote 100 of a product with 7 available.'],
+  'Accepted on both.'],
+ ['K4','stock','Offline sale of stock that is gone','',
+  ['App synced with 5 available. Go offline.'],
+  ['Sell 5 on the web, then 5 in the app offline, reconnect.'],
+  'The app\'s push comes back <code>invalid</code>; the sale is parked with a message, not retried forever and not lost.'],
+]},
+{ key: 'L', title: 'Payments', intro: 'Each method offers only the accounts behind it. Without invoices:add_payment the sale is pushed unpaid (decision 7).', cases: [
+ ['L1','payment','Methods and their accounts match the web','',
+  [],
+  ['Compare the method list, and each method\'s accounts, on the web payment dialog and in the app.'],
+  'Same methods; cash shows cash accounts, card/transfer/check show bank accounts, on both.'],
+ ['L2','payment','Changing method re-picks the account','',
+  [],
+  ['Choose cash, then card, in the app.'],
+  'The account switches to a bank account; a cash account is never kept for a card.'],
+ ['L3','payment','Tendered and change','',
+  [],
+  ['Cash sale of 1234.56, tender 1500.00 in the app.'],
+  'Change 265.44 shown; the web stores amount 1234.56 and cash_tendered 1500.00.'],
+ ['L4','payment','Short cash is refused','',
+  [],
+  ['Cash sale of 500.00, tender 400.00, or leave tendered empty.'],
+  'The app refuses to save. Never recorded as paid in full.'],
+ ['L5','payment','Card sale sends no tendered cash','',
+  [],
+  ['Card sale in the app, push.'],
+  'The web payment has cash_tendered 0 and a bank account.'],
+ ['L6','payment','Without invoices:add_payment','',
+  ['Remove it from V. Sync.'],
+  ['Sell in the app.'],
+  'No payment step; the sale is pushed unpaid and accepted (not <code>rejected</code>).'],
+ ['L7','gap','Partial payment at the counter','',
+  [],
+  ['Try to take 300.00 on a 1000.00 sale in the app.'],
+  'Record.', 'Known gap: the app takes the whole total or nothing; the rest is collected later (Part N).'],
+ ['L8','gap','Split tender','',
+  [],
+  ['Try 500 cash + 500 card on a 1000 sale.'],
+  'Record.', 'Known gap: one tender per sale in the app.'],
+]},
+{ key: 'M', title: 'Cash register', intro: 'Rule 1: a person on a drawer\'s list needs their own register open. Rule 2: physical cash lands only in an open register. A pushed sale is never refused for a register — it is placed, or flagged.', cases: [
+ ['M1','register','Cash management off','',
+  ['CashManagement feature off.'],
+  ['Open Ajustes in the app; sell cash.'],
+  'No Caja section (or it says cash management is off); cash sales work with the account picked.'],
+ ['M2','register','A cashier must open their own register first','',
+  ['Feature on. A drawer with a deposit account; C authorised on it.'],
+  ['Sign the app in as C. Try to save an invoice.'],
+  'Blocked, with a shortcut to Caja. The web refuses with own_register_required.'],
+ ['M3','register','Opening with a counted float, retried','client_uuid makes opening idempotent.',
+  ['As C.'],
+  ['Ajustes → Caja → open with 500.00. Tap twice, or kill the network mid-request and retry.'],
+  'One register open on the web, float 500.00.'],
+ ['M4','register','Without open_session permission','',
+  ['Remove <code>cash_management:open_session</code> from C.'],
+  ['Open Caja in the app.'],
+  'No open button.'],
+ ['M5','register','Closing against a blind count, retried','',
+  ['C has a register open with known cash.'],
+  ['Close in the app with a count 20.00 short; retry the same close.'],
+  'The expected amount appears only after closing; the web shows the session closed once, with a 20.00 shortage.'],
+ ['M6','register','Without close_session permission','',
+  ['Remove <code>cash_management:close_session</code>.'],
+  ['Open Caja with a register open.'],
+  'No close button.'],
+ ['M7','register','A user on no drawer list takes cash into someone\'s register','',
+  ['C has a register open. V is on no drawer\'s list.'],
+  ['As V, cash sale in the app.'],
+  'Cash offered; it goes into C\'s register (the only open one) and posts to its deposit account.'],
+ ['M8','register','Two open registers: the user must pick','',
+  ['Two registers open in the store.'],
+  ['As V, cash sale in the app.'],
+  'The app asks which register; it never guesses.'],
+ ['M9','register','No register open anywhere','',
+  ['Close every register.'],
+  ['As V, try cash in the app.'],
+  'Cash not offered; credit, card or unpaid still work.'],
+ ['M10','register','require_open_register','',
+  ['<code>invoices.require_open_register</code> on, no register open.'],
+  ['Try a cash invoice in the app and on the web.'],
+  'Blocked on both. (The push itself never refuses for it, so only the app can.)'],
+ ['M11','register','Card and transfer need no drawer','',
+  ['No register open.'],
+  ['Card and transfer sales in the app.'],
+  'Accepted and posted to their bank accounts.'],
+ ['M12','register','The deposit account decides where cash goes','',
+  ['Drawer with a specific deposit account.'],
+  ['Cash sale in the app, push.'],
+  'The payment on the web is on the drawer\'s deposit account.'],
+ ['M13','register','An offline sale names its register and time','cash_session_id and occurred_at.',
+  ['Register open.'],
+  ['Go offline, make three cash sales over a few minutes, reconnect.'],
+  'All three posted to that register on the web, each with the time it was made, not the sync time.'],
+ ['M14','register','Editing a local sale keeps its time','',
+  ['An unsynced sale.'],
+  ['Edit it 10 minutes later, then sync.'],
+  'occurred_at is the original time.'],
+ ['M15','gap','The register closed while the app kept selling','late_for_register.',
+  ['Offline with a register open; two cash sales.'],
+  ['Close that register on the web, then reconnect.'],
+  'Web: sales stored, cash held for review as late_for_register.', 'Known gap: the app does not show the warning; check the web\'s review list.'],
+ ['M16','register','Register status refresh','',
+  ['App open on the sale screen.'],
+  ['Open or close a register on the web, then reopen the sale screen or Ajustes.'],
+  'The app follows the new status on reopening. Offline, the last status read applies.'],
+]},
+{ key: 'N', title: 'Collecting later', intro: 'Ajustes → Por cobrar lists the store\'s unpaid cash sales and collects one online.', cases: [
+ ['N1','collect','The list matches the web','',
+  ['V on the web: two unpaid cash sales.'],
+  ['As C, open Por cobrar; search by client and number.'],
+  'Same sales and balances as the web\'s pending list.'],
+ ['N2','collect','Collect in full','',
+  ['C has a register open.'],
+  ['Collect one in cash, tendering more than the balance.'],
+  'Change shown; the web invoice is paid, the payment is in C\'s register.'],
+ ['N3','collect','Collect part of it','',
+  [],
+  ['Collect 100.00 of a 300.00 balance.'],
+  'Status partial, balance 200.00 on the web; the sale stays in the list with 200.00.'],
+ ['N4','collect','Over the balance is refused','',
+  [],
+  ['Enter more than the balance as the amount.'],
+  'The app refuses.'],
+ ['N5','collect','Two open registers','',
+  ['Two registers open.'],
+  ['Collect cash.'],
+  'The app asks which register gets it.'],
+ ['N6','collect','A retried collection','',
+  [],
+  ['Collect, kill the network mid-request, retry.'],
+  'One payment on the web.'],
+ ['N7','collect','Without invoices:add_payment','',
+  ['Remove it from C.'],
+  ['Look for Por cobrar.'],
+  'Not shown.'],
+]},
+{ key: 'O', title: 'Sync, refusals and replay', intro: 'Every document is written once, keyed on the id the device gave it; every refusal says whether retrying helps.', cases: [
+ ['O1','sync','A whole shift offline','',
+  [],
+  ['Offline: ten sales across three clients, mixed methods, some discounted. Reconnect and sync.'],
+  'Ten invoices on the web, each matching the app to the cent.'],
+ ['O2','sync','The same sale pushed twice','',
+  [],
+  ['Kill the network mid-push, then sync again.'],
+  'One invoice on the web, not two.'],
+ ['O3','sync','A network or server error keeps the sale','',
+  ['Stop the web server (or block the network) during a push.'],
+  ['Sync; then restore and sync again.'],
+  'The sale stays unsent after the failure and goes up later. It is never marked synced while the server did not take it.'],
+ ['O4','sync','invalid: parked with a message','',
+  ['Delete on the web a client the app has a queued sale for.'],
+  ['Sync.'],
+  'The sale shows a translated reason on its detail screen and is not pushed again on its own. Fix it and use "Reintentar envío": it goes up.'],
+ ['O5','sync','rejected: parked (credit)','',
+  ['Lower a client\'s limit on the web after an offline credit sale.'],
+  ['Sync.'],
+  'Parked with the credit reason, not retried forever.'],
+ ['O6','sync','server: retried','',
+  ['Make the server answer an unexpected error for one push.'],
+  ['Sync again after it recovers.'],
+  'The sale goes up on the next sync without the user doing anything.'],
+ ['O7','sync','A synced document cannot be edited or deleted','The server ignores updates and deletes from a device.',
+  ['A synced invoice.'],
+  ['Open it in the app.'],
+  'No edit or delete action. A local unsynced one still has both.'],
+ ['O8','sync','Edit and delete before sync','',
+  [],
+  ['Offline: make a sale, edit it; make another, delete it. Reconnect.'],
+  'Only the edited version of the first reaches the web; the deleted one never does.'],
+ ['O9','sync','The invoice remembers why it was discounted','applied_rules as an array, plus local_draft_number.',
+  ['A sale with a rule and a typed discount.'],
+  ['Push it; open it on the web.'],
+  'The web shows the rule names and the typed discount, as on a web-made invoice.'],
+ ['O10','sync','Numbering and the CAI','',
+  [],
+  ['Push six offline sales while web invoices are also being made.'],
+  'No gaps or duplicates in the sequence; each app invoice shows its number and CAI on its detail screen after the sync.'],
+ ['O11','sync','A client with an RTN vs one without','Sequences can be limited to VAT clients.',
+  [],
+  ['Push a sale to each.'],
+  'Each gets the same sequence it would get on the web.'],
+ ['O12','sync','A sale either side of midnight','',
+  [],
+  ['Sell at 23:55 and 00:05 tenant time.'],
+  'Issue dates are the tenant\'s day for each.'],
+ ['O13','sync','Signing out with unsent sales','',
+  ['Unsent sales on the phone.'],
+  ['Sign out; then try Restablecer Datos Locales.'],
+  'Both warn and offer to sync first; nothing is lost. An expired token (401) keeps local data.'],
+ ['O14','sync','A quote raised in the app, converted on the web','Quotes push manual discount fields and price_list_id.',
+  ['Quote with a typed discount and a document price list.'],
+  ['Push it, convert it to an invoice on the web.'],
+  'The quote on the web has the same lines, discount and list; the converted invoice prices the same.'],
+ ['O15','sync','An exhausted or expired sequence','',
+  ['Set the active sequence so the next number cannot be issued.'],
+  ['Push a sale.'],
+  'Refused with a reason the user can read, and parked.'],
+ ['O16','gap','Push warnings','',
+  ['Trigger cash held for review (M15).'],
+  ['Look in the app.'],
+  'Record.', 'Known gap: warnings are logged, not shown.'],
+]},
+{ key: 'P', title: 'What the web says afterwards', intro: 'Run after a day of mixed selling: the document is only half of parity; the books are the other half.', cases: [
+ ['P1','web','Two identical sales, side by side','',
+  [],
+  ['Same client, products, discounts: one on the web, one from the app. Open both on the web.'],
+  'Every line and total identical; the only difference is the channel.'],
+ ['P2','web','The price list is recorded','',
+  [],
+  ['Compare the document and line price lists on P1\'s invoices.'],
+  'The same on both.'],
+ ['P3','web','The ISV report','',
+  [],
+  ['Run the tax report for the day.'],
+  'Both sales with the same rate and base.'],
+ ['P4','web','Margin and cost','',
+  [],
+  ['Compare line cost and margin on P1\'s invoices.'],
+  'Same store cost on both.'],
+ ['P5','web','Receivables','',
+  [],
+  ['A/R after a paid cash sale and an unpaid one from each side.'],
+  'Same balances.'],
+ ['P6','web','The ledger','',
+  [],
+  ['Compare the accounting entries for P1.'],
+  'Same accounts and amounts.'],
+ ['P7','web','The seller gets credited','',
+  [],
+  ['Check the salesman and the commission report.'],
+  'Same seller, same commission.'],
+ ['P8','web','Stock','',
+  [],
+  ['Note stock, sell 3 from each side, read it again.'],
+  'Down by 6.'],
+ ['P9','web','The register report adds up','',
+  [],
+  ['After a shift of web and app cash sales, reconcile the session on the web.'],
+  'Every cash sale in the register; nothing in review unless a case meant it.'],
+ ['P10','web','The sale is recorded as coming from the app','',
+  [],
+  ['Read an app invoice\'s channel on the web.'],
+  'Marked as an app sale.'],
+]},
+];
+
+const KEY = 'hondukash-mobile-parity-v1';
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { state = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+
+const esc = s => s; // case text is authored here and may contain markup
+const list = (items, ordered) => items.length
+  ? `<${ordered ? 'ol' : 'ul'}>${items.map(i => `<li>${esc(i)}</li>`).join('')}</${ordered ? 'ol' : 'ul'}>` : '';
+
+function render() {
+  const root = document.getElementById('parts');
+  const jump = document.getElementById('jump');
+  root.innerHTML = PARTS.map(p => `
+    <section class="part" id="part-${p.key}">
+      <div class="part-head"><span class="part-letter">${p.key}</span><h2>${p.title}</h2>
+        <span class="part-count" data-count="${p.key}"></span></div>
+      <p class="part-intro">${p.intro}</p>
+      ${p.cases.map(c => caseHtml(c)).join('')}
+    </section>`).join('');
+  PARTS.forEach(p => { const o = document.createElement('option'); o.value = p.key; o.textContent = `${p.key} · ${p.title}`; jump.appendChild(o); });
+  root.querySelectorAll('.case').forEach(el => {
+    const id = el.dataset.id;
+    el.querySelectorAll('[data-st]').forEach(b => b.addEventListener('click', () => {
+      const cur = state[id] || {};
+      cur.status = cur.status === b.dataset.st ? undefined : b.dataset.st;
+      cur.at = new Date().toISOString();
+      state[id] = cur; save(); paint();
+    }));
+    el.querySelector('textarea').addEventListener('input', e => {
+      state[id] = { ...(state[id] || {}), note: e.target.value }; save();
+    });
+  });
+}
+
+function caseHtml([id, tag, title, why, setup, steps, expect, gap]) {
+  const isGap = tag === 'gap' || !!gap;
+  return `<article class="case" data-id="${id}" data-gap="${isGap ? 1 : 0}">
+    <div class="case-head"><span class="cid">${id}</span><h3>${title}</h3>
+      <span class="tag ${isGap ? 'gap' : ''}">${isGap ? 'known gap' : tag}</span></div>
+    ${why ? `<p class="why">${why}</p>` : ''}
+    ${setup.length ? `<div class="block"><div class="label">Set up · as A</div>${list(setup)}</div>` : ''}
+    <div class="block"><div class="label">Then</div>${list(steps, steps.length > 1)}</div>
+    <div class="expect"><div class="label">Expect</div>${expect}</div>
+    ${gap ? `<div class="gapnote">${gap}</div>` : ''}
+    <div class="controls">
+      <button class="st-pass" data-st="pass">Pass</button>
+      <button class="st-fail" data-st="fail">Fail</button>
+      <button class="st-na" data-st="na">N/A</button>
+      <span class="sub" data-when></span>
+    </div>
+    <textarea placeholder="Note: both numbers when they differ, what the app said, which side is wrong"></textarea>
+  </article>`;
+}
+
+function paint() {
+  const filter = document.getElementById('filter').value;
+  let total = 0, pass = 0, fail = 0, na = 0;
+  document.querySelectorAll('.case').forEach(el => {
+    const s = state[el.dataset.id] || {};
+    total++; if (s.status === 'pass') pass++; else if (s.status === 'fail') fail++; else if (s.status === 'na') na++;
+    el.classList.remove('pass', 'fail', 'na'); if (s.status) el.classList.add(s.status);
+    el.querySelectorAll('[data-st]').forEach(b => b.classList.toggle('on', b.dataset.st === s.status));
+    const ta = el.querySelector('textarea'); if (document.activeElement !== ta) ta.value = s.note || '';
+    el.querySelector('[data-when]').textContent = s.status && s.at ? new Date(s.at).toLocaleString() : '';
+    const show = filter === 'all' || (filter === 'untested' && !s.status) || filter === s.status || (filter === 'gap' && el.dataset.gap === '1');
+    el.classList.toggle('hidden', !show);
+  });
+  PARTS.forEach(p => {
+    const ids = p.cases.map(c => c[0]); const done = ids.filter(i => state[i] && state[i].status).length;
+    const failed = ids.filter(i => state[i] && state[i].status === 'fail').length;
+    document.querySelector(`[data-count="${p.key}"]`).textContent = `${done}/${ids.length} done${failed ? ` · ${failed} failed` : ''}`;
+    const sec = document.getElementById(`part-${p.key}`);
+    sec.classList.toggle('hidden', ![...sec.querySelectorAll('.case')].some(c => !c.classList.contains('hidden')));
+  });
+  const left = total - pass - fail - na;
+  document.getElementById('stats').innerHTML =
+    `<span><b>${total}</b> cases</span><span style="color:var(--pass)"><b>${pass}</b> passed</span>` +
+    `<span style="color:var(--fail)"><b>${fail}</b> failed</span><span><b>${na}</b> n/a</span><span><b>${left}</b> left</span>`;
+  const pct = n => total ? (n / total * 100) + '%' : '0';
+  document.getElementById('bar').innerHTML =
+    `<span style="width:${pct(pass)};background:var(--pass)"></span><span style="width:${pct(fail)};background:var(--fail)"></span><span style="width:${pct(na)};background:var(--na)"></span>`;
+}
+
+function download(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+
+document.getElementById('filter').addEventListener('change', paint);
+document.getElementById('jump').addEventListener('change', e => {
+  if (e.target.value) document.getElementById(`part-${e.target.value}`).scrollIntoView({ behavior: 'smooth' });
+  e.target.value = '';
+});
+document.getElementById('export').addEventListener('click', () => {
+  const lines = [`# Mobile / Web parity results — ${new Date().toLocaleString()}`, ''];
+  PARTS.forEach(p => {
+    lines.push(`## ${p.key} · ${p.title}`, '');
+    p.cases.forEach(([id, , title]) => {
+      const s = state[id] || {};
+      const mark = s.status === 'pass' ? '[x]' : s.status === 'fail' ? '[!]' : s.status === 'na' ? '[-]' : '[ ]';
+      lines.push(`- ${mark} **${id}** ${title.replace(/<[^>]+>/g, '')}${s.status ? ` — ${s.status}` : ''}${s.note ? `\n  - ${s.note.replace(/\n/g, '\n    ')}` : ''}`);
+    });
+    lines.push('');
+  });
+  download('mobile-parity-results.md', lines.join('\n'), 'text/markdown');
+});
+document.getElementById('exportJson').addEventListener('click', () =>
+  download('mobile-parity-results.json', JSON.stringify(state, null, 2), 'application/json'));
+document.getElementById('importJson').addEventListener('click', () => document.getElementById('importFile').click());
+document.getElementById('importFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { state = JSON.parse(await f.text()) || {}; save(); paint(); } catch (err) { alert('That file is not a results export.'); }
+  e.target.value = '';
+});
+document.getElementById('reset').addEventListener('click', () => {
+  if (confirm('Clear every result and note in this browser?')) { state = {}; save(); paint(); }
+});
+
+render(); paint();
+</script>
+</body>
+</html>

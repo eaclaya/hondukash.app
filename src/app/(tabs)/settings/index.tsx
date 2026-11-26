@@ -1,7 +1,10 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, Alert, ActivityIndicator } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { useAuthStore } from '@/stores/auth';
+import { useConfigStore } from '@/stores/config';
+import { useRegisterStore } from '@/stores/register';
+import { useFeatureAccess } from '@/hooks/useFeatureAccess';
 import { useSync } from '@/hooks/useSync';
 import { useNetworkStatus, useNetworkOverride } from '@/hooks/useNetworkStatus';
 import { useAuth } from '@/hooks/useAuth';
@@ -25,6 +28,12 @@ export default function SettingsScreen() {
   const { colors, themeMode, setThemeMode } = useTheme();
   const [isResetting, setIsResetting] = useState(false);
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const cashManagement = useConfigStore((st) => st.config?.features?.cash_management ?? false);
+  const { status: registerStatus, refresh: refreshRegister } = useRegisterStore();
+  const { canAddPayment } = useFeatureAccess();
+  useEffect(() => {
+    if (isConnected) refreshRegister();
+  }, [isConnected, refreshRegister]);
 
   const handleFullSync = async () => {
     if (!isConnected) {
@@ -132,6 +141,39 @@ export default function SettingsScreen() {
           <Text style={styles.rowValue}>{store?.code || '—'}</Text>
         </View>
       </View>
+
+      {/* Cash register: open/close, and sales still owed (checkout contract D §4, §7) */}
+      {(cashManagement || registerStatus?.enabled) && (
+        <>
+          <Text style={styles.sectionTitle}>{t('register.section')}</Text>
+          <View style={styles.card}>
+            <TouchableOpacity
+              style={[styles.row, !canAddPayment && styles.lastRow]}
+              onPress={() => router.push('/(tabs)/settings/register')}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+            >
+              <Text style={styles.rowLabel}>{t('register.title')}</Text>
+              <Text style={styles.rowValue}>
+                {registerStatus?.own_session
+                  ? t('register.openState', { name: registerStatus.own_session.drawer?.name ?? '' })
+                  : t('register.closedState')}
+              </Text>
+            </TouchableOpacity>
+            {canAddPayment && (
+              <TouchableOpacity
+                style={[styles.row, styles.lastRow]}
+                onPress={() => router.push('/(tabs)/settings/collections')}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+              >
+                <Text style={styles.rowLabel}>{t('collections.title')}</Text>
+                <Text style={styles.rowValue}>›</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </>
+      )}
 
       {/* Theme Section */}
       <Text style={styles.sectionTitle}>{t('settings.theme')}</Text>

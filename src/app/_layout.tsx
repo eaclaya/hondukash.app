@@ -11,6 +11,9 @@ import Toast, { showToast } from '@/components/Toast'
 import { useNetworkStatus } from '@/hooks/useNetworkStatus'
 import { useFonts, DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, DMSans_700Bold, DMSans_800ExtraBold } from '@expo-google-fonts/dm-sans'
 import type { Colors } from '@/theme'
+import { installQaBridge } from '@/lib/qa_bridge'
+
+installQaBridge()
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({

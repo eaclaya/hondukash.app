@@ -1,37 +1,39 @@
-import { useConfigStore } from '@/stores/config'
 import { useAuthStore } from '@/stores/auth'
 import { hasPermission } from '@/shared/utils/permissions'
 
 /**
  * Returns granular permission checks for the current user.
- * Combines config feature flags (is the feature enabled?) with
- * user permissions from the login response (can this user do it?).
+ * Selling from the app is the user's permissions alone (`invoices:create`, `quotes:create`): the
+ * server removed the `app_invoices_enabled` / `app_quotes_enabled` switches (checkout contract,
+ * decision 5).
  *
  * For local (unsynced) records, components should allow edit/delete
  * regardless of permissions — that override is handled at the component level.
  */
 export function useFeatureAccess() {
-  const config = useConfigStore((s) => s.config)
   const user = useAuthStore((s) => s.user)
 
   const has = (perm: string) => hasPermission(user, perm)
 
-  // Config-level feature flags (top-level gate)
-  const invoicesEnabled = config?.features.app_invoices_enabled ?? false
-  const quotesEnabled = config?.features.app_quotes_enabled ?? false
-
   return {
-    // Invoice permissions (config + user permission)
-    canViewInvoices: invoicesEnabled && has('invoices:view'),
-    canCreateInvoice: invoicesEnabled && has('invoices:create'),
+    // Invoice permissions
+    canViewInvoices: has('invoices:view'),
+    canCreateInvoice: has('invoices:create'),
     canUpdateInvoice: has('invoices:update'),
     canDeleteInvoice: has('invoices:delete'),
     canApplyDiscount: has('invoices:apply_discount'),
     canApplyDeepDiscount: has('invoices:apply_deep_discount'),
+    canSellBelowCost: has('invoices:sell_below_cost'),
+    canSetPaymentType: has('invoices:set_payment_type'),
+    canSetCreditDays: has('invoices:set_credit_days'),
+    canAddPayment: has('invoices:add_payment'),
+    canChangeSalesman: has('invoices:change_salesman'),
+    canEditInvoicePrice: has('invoices:edit_price'),
+    canEditQuotePrice: has('quotes:edit_price'),
 
-    // Quote permissions (config + user permission)
-    canViewQuotes: quotesEnabled && has('quotes:view'),
-    canCreateQuote: quotesEnabled && has('quotes:create'),
+    // Quote permissions
+    canViewQuotes: has('quotes:view'),
+    canCreateQuote: has('quotes:create'),
     canUpdateQuote: has('quotes:update'),
     canDeleteQuote: has('quotes:delete'),
     canConvertQuoteToInvoice: has('quotes:convert_to_invoice'),
@@ -50,7 +52,7 @@ export function useFeatureAccess() {
     canViewRevenue: has('dashboard:view_revenue'),
 
     // Backwards compat aliases
-    canInvoice: invoicesEnabled && has('invoices:create'),
-    canQuote: quotesEnabled && has('quotes:create'),
+    canInvoice: has('invoices:create'),
+    canQuote: has('quotes:create'),
   }
 }

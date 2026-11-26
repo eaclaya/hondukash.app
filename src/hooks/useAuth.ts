@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useAuthStore } from '@/stores/auth';
 import { useConfigStore } from '@/stores/config';
 import { login as apiLogin, logout as apiLogout, qrLogin as apiQrLogin } from '@/api/auth';
-import { getConfig } from '@/api/config';
+import { markTokenIssued, refreshAppConfig } from '@/api/session';
 import { setTenantDomain, setAuthToken, clearCredentials } from '@/api/client';
 import * as SecureStore from '@/lib/storage';
 import { useSyncStore } from '@/stores/sync';
@@ -12,6 +12,16 @@ import { Platform } from 'react-native';
 import type { QRLoginData } from '@/shared/types';
 
 const LAST_ACCOUNT_KEY = 'last_account';
+
+/**
+ * Where a business code logs in. A development build can point codes at local tenants with
+ * `EXPO_PUBLIC_DEV_TENANT_ORIGIN=http://{code}.hondukash.test`; without it, and always in a
+ * release build, a code is `<code>.hondukash.com`.
+ */
+function tenantDomain(code: string): string {
+  const template = __DEV__ ? process.env.EXPO_PUBLIC_DEV_TENANT_ORIGIN : undefined;
+  return template ? template.replace('{code}', code) : `${code}.hondukash.com`;
+}
 
 export function useAuth() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
@@ -39,8 +49,8 @@ export function useAuth() {
 
   const fetchConfigAfterLogin = async () => {
     try {
-      const cfg = await getConfig();
-      configStore.setConfig(cfg);
+      await markTokenIssued();
+      await refreshAppConfig();
     } catch {
       // Config fetch failure is non-fatal at login time
     }
@@ -98,7 +108,7 @@ export function useAuth() {
 
     try {
       // Set tenant domain for API calls
-      const domain = `${auth.tenantCode}.hondukash.com`;
+      const domain = tenantDomain(auth.tenantCode);
       await setTenantDomain(domain);
 
       const deviceName = `${Platform.OS}-${Platform.Version}`;
