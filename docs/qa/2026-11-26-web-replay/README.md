@@ -60,13 +60,15 @@ override (`invoice-draft.ts`, `create.tsx` writes `item.priceListId`, never `sou
 
 ## Found on mobile only
 
-**(4) `base_unit_price` is the priced unit, not the catalogue price.** The web stores the price
-before any list or typed price (smd `V001AW68`: unit 1,273.913, base 1,347.8261); the app stores the
-unit price again (`invoice-draft.ts` sets `baseUnitPrice: line.unit_price`, and for a typed line
-`line.unitPrice`), and `push.ts` sends it. The desktop's queued lines carry the web's base. Money is
-untouched; anything that reads `base_unit_price - unit_price` as the list's or the seller's discount
-reads zero for every app sale. Whether the server re-derives the base on push was **not** verified,
-because nothing was pushed; the desktop run found that the push stores the line as sent.
+**(4) `base_unit_price` is the priced unit, not the catalogue price, on the device only.** The web
+stores the product's catalogue `base_price` (smd `V001AW68`: unit 1,273.913, base 1,347.8261); the
+app stored the unit price again (`invoice-draft.ts` set `baseUnitPrice: line.unit_price`, and for a
+typed line `line.unitPrice`). Money is untouched. The tenant database was never affected: the sync
+push (`AppSyncService`) ignores the figure the device sends and stores `products.base_price`, like
+the web save. So the wrong value lived only in the app's own row. **Fixed after the run**: a line
+now takes `base_unit_price` from the product's `base_price` when it is added, and no reprice or
+typed price changes it (`src/stores/invoice-draft.test.ts`). On every web-raised line of the day,
+the web's `base_unit_price` equals the product's `base_price`.
 
 ## How it was driven, and what it cost to get there
 
@@ -111,8 +113,10 @@ because nothing was pushed; the desktop run found that the push stores the line 
   exercised. Stock was read and was ample for every line.
 - **"Offline" stops pushes, not reads.** The HTTP client does not read the override: the register
   status and the config were fetched from the server while forced offline. Nothing was written.
-- **What the server would store from these documents** was not checked, by design. (3) and (4)
-  assume the push stores lines as sent, which is what the desktop run observed.
+- **What the server would store from these documents** was not checked by pushing, by design. (3)
+  assumes the push stores the line's `price_list_id` as sent, which is what the desktop run
+  observed. For (4) the server code was read instead: the push stores the catalogue price whatever
+  the device sends.
 - **A refusal on web is silent.** `Alert.alert` is a no-op in react-native-web, so the two refused
   saves (1, 2) were read from the screen (*Falta L 233.00*) and from no new row, not from a message.
   On a phone they show an alert.

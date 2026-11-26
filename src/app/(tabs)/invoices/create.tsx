@@ -315,6 +315,7 @@ function AddProductsStep() {
       sku: selectedProduct.sku,
       description: selectedProduct.description,
       quantity: qty,
+      basePrice: selectedProduct.basePrice,
     });
 
     setQtyModalVisible(false);
