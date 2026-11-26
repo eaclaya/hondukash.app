@@ -13,6 +13,16 @@ import type { QRLoginData } from '@/shared/types';
 
 const LAST_ACCOUNT_KEY = 'last_account';
 
+/**
+ * Where a business code logs in. A development build can point codes at local tenants with
+ * `EXPO_PUBLIC_DEV_TENANT_ORIGIN=http://{code}.hondukash.test`; without it, and always in a
+ * release build, a code is `<code>.hondukash.com`.
+ */
+function tenantDomain(code: string): string {
+  const template = __DEV__ ? process.env.EXPO_PUBLIC_DEV_TENANT_ORIGIN : undefined;
+  return template ? template.replace('{code}', code) : `${code}.hondukash.com`;
+}
+
 export function useAuth() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -98,7 +108,7 @@ export function useAuth() {
 
     try {
       // Set tenant domain for API calls
-      const domain = `${auth.tenantCode}.hondukash.com`;
+      const domain = tenantDomain(auth.tenantCode);
       await setTenantDomain(domain);
 
       const deviceName = `${Platform.OS}-${Platform.Version}`;
