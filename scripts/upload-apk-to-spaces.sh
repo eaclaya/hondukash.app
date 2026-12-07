@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
 # Upload an Android APK to DigitalOcean Spaces, next to the desktop installers.
 #
-#   scripts/upload-apk-to-spaces.sh path/to/app.apk [version]
+#   scripts/upload-apk-to-spaces.sh path/to/app.apk
 #
-# Publishes two public copies under apps/:
-#   apps/hondukash-mobile_<version>.apk   versioned, cached for a year
-#   apps/hondukash-mobile.apk             stable "latest" link, not cached
-#
-# <version> defaults to expo.version in app.json.
+# Replaces the one public copy, apps/hondukash-mobile.apk, the stable link the
+# website points at. It is served with no-cache so a new upload shows at once.
 #
 # Needs the AWS CLI and these values, in the environment or in .env.local
 # (git-ignored), the same Spaces keys the desktop release workflow uses:
@@ -20,7 +17,7 @@ cd "$(dirname "$0")/.."
 
 apk="${1:-}"
 if [[ -z "$apk" || ! -f "$apk" ]]; then
-  echo "usage: $0 path/to/app.apk [version]" >&2
+  echo "usage: $0 path/to/app.apk" >&2
   exit 1
 fi
 
@@ -35,22 +32,16 @@ fi
 : "${SPACES_SECRET_ACCESS_KEY:?Set SPACES_SECRET_ACCESS_KEY (in .env.local or the environment)}"
 bucket="${SPACES_BUCKET:-hondukash}"
 region="${SPACES_REGION:-sfo3}"
-version="${2:-$(node -p "require('./app.json').expo.version")}"
+key="apps/hondukash-mobile.apk"
 
-export AWS_ACCESS_KEY_ID="$SPACES_ACCESS_KEY_ID"
-export AWS_SECRET_ACCESS_KEY="$SPACES_SECRET_ACCESS_KEY"
-endpoint="https://${region}.digitaloceanspaces.com"
+AWS_ACCESS_KEY_ID="$SPACES_ACCESS_KEY_ID" \
+AWS_SECRET_ACCESS_KEY="$SPACES_SECRET_ACCESS_KEY" \
+aws s3 cp "$apk" "s3://${bucket}/${key}" \
+  --endpoint-url "https://${region}.digitaloceanspaces.com" \
+  --region "$region" \
+  --acl public-read \
+  --content-type application/vnd.android.package-archive \
+  --cache-control no-cache \
+  --only-show-errors
 
-upload() {
-  aws s3 cp "$apk" "s3://${bucket}/$1" \
-    --endpoint-url "$endpoint" \
-    --region "$region" \
-    --acl public-read \
-    --content-type application/vnd.android.package-archive \
-    --cache-control "$2" \
-    --only-show-errors
-  echo "https://${bucket}.${region}.cdn.digitaloceanspaces.com/$1"
-}
-
-upload "apps/hondukash-mobile_${version}.apk" "public, max-age=31536000, immutable"
-upload "apps/hondukash-mobile.apk" "no-cache"
+echo "https://${bucket}.${region}.cdn.digitaloceanspaces.com/${key}"

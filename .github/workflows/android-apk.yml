@@ -1,13 +1,9 @@
 name: Build Android APK
 
-# Builds the APK on EAS and publishes it to DigitalOcean Spaces under apps/,
-# next to the desktop installers:
-#   apps/hondukash-mobile.apk              stable link, always the newest build
-#   apps/hondukash-mobile_<version>.apk    one file per build, never overwritten
-#
-# <version> is the tag without its "v" (v1.0.1 -> 1.0.1) on a tag push, the
-# value typed in on a manual run, and <app.json version>-build.<run number>
-# on a push to main.
+# Builds the APK on EAS and publishes it to DigitalOcean Spaces, next to the
+# desktop installers, as apps/hondukash-mobile.apk: one stable link the
+# website points at, replaced by every build. Older builds are kept on EAS
+# and as this workflow's run artifacts.
 
 on:
   push:
@@ -17,10 +13,6 @@ on:
       - 'v*'
   workflow_dispatch:
     inputs:
-      release_version:
-        description: Version used in the APK file name (e.g. 1.0.1)
-        required: false
-        type: string
       upload_to_spaces:
         description: Upload the APK to DigitalOcean Spaces
         required: true
@@ -68,20 +60,6 @@ jobs:
           path: hondukash.apk
           if-no-files-found: error
 
-      - name: Choose release version
-        id: version
-        env:
-          INPUT_VERSION: ${{ inputs.release_version }}
-        run: |
-          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" == v* ]]; then
-            version="${GITHUB_REF_NAME#v}"
-          elif [[ -n "$INPUT_VERSION" ]]; then
-            version="$INPUT_VERSION"
-          else
-            version="$(node -p "require('./app.json').expo.version")-build.${GITHUB_RUN_NUMBER}"
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
       - name: Upload APK to DigitalOcean Spaces
         if: github.event_name == 'push' || inputs.upload_to_spaces
         env:
@@ -90,5 +68,5 @@ jobs:
           SPACES_BUCKET: ${{ vars.DO_SPACES_BUCKET || 'hondukash' }}
           SPACES_REGION: ${{ vars.DO_SPACES_REGION || 'sfo3' }}
         run: |
-          scripts/upload-apk-to-spaces.sh hondukash.apk "${{ steps.version.outputs.version }}" \
-            | tee -a "$GITHUB_STEP_SUMMARY"
+          set -o pipefail
+          scripts/upload-apk-to-spaces.sh hondukash.apk | tee -a "$GITHUB_STEP_SUMMARY"
