@@ -1,0 +1,94 @@
+name: Build Android APK
+
+# Builds the APK on EAS and publishes it to DigitalOcean Spaces under apps/,
+# next to the desktop installers:
+#   apps/hondukash-mobile.apk              stable link, always the newest build
+#   apps/hondukash-mobile_<version>.apk    one file per build, never overwritten
+#
+# <version> is the tag without its "v" (v1.0.1 -> 1.0.1) on a tag push, the
+# value typed in on a manual run, and <app.json version>-build.<run number>
+# on a push to main.
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: Version used in the APK file name (e.g. 1.0.1)
+        required: false
+        type: string
+      upload_to_spaces:
+        description: Upload the APK to DigitalOcean Spaces
+        required: true
+        default: true
+        type: boolean
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Build APK on EAS
+        id: eas
+        run: |
+          eas build --platform android --profile apk --non-interactive --wait --json \
+            --message "${GITHUB_REF_NAME}@${GITHUB_SHA::7}" > build.json
+          url=$(node -p "require('./build.json')[0].artifacts.buildUrl")
+          echo "apk_url=$url" >> "$GITHUB_OUTPUT"
+          echo "APK built: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Download APK
+        run: curl -fsSL -o hondukash.apk "${{ steps.eas.outputs.apk_url }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hondukash-android-apk
+          path: hondukash.apk
+          if-no-files-found: error
+
+      - name: Choose release version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.release_version }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" == v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          elif [[ -n "$INPUT_VERSION" ]]; then
+            version="$INPUT_VERSION"
+          else
+            version="$(node -p "require('./app.json').expo.version")-build.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK to DigitalOcean Spaces
+        if: github.event_name == 'push' || inputs.upload_to_spaces
+        env:
+          SPACES_ACCESS_KEY_ID: ${{ secrets.DO_SPACES_ACCESS_KEY_ID }}
+          SPACES_SECRET_ACCESS_KEY: ${{ secrets.DO_SPACES_SECRET_ACCESS_KEY }}
+          SPACES_BUCKET: ${{ vars.DO_SPACES_BUCKET || 'hondukash' }}
+          SPACES_REGION: ${{ vars.DO_SPACES_REGION || 'sfo3' }}
+        run: |
+          scripts/upload-apk-to-spaces.sh hondukash.apk "${{ steps.version.outputs.version }}" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
